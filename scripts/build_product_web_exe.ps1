@@ -57,6 +57,21 @@ function Find-Npm {
     throw "npm not found. Install Node.js 20+ and ensure it is on PATH."
 }
 
+function Add-NodeToPath([string]$npmCmd) {
+    # npm.cmd can run via its full path while tsc/vite shims still call bare "node".
+    # A terminal opened before Node was installed often lacks C:\Program Files\nodejs.
+    $nodeDir = Split-Path -Parent $npmCmd
+    $nodeExe = Join-Path $nodeDir "node.exe"
+    if (-not (Test-Path -LiteralPath $nodeExe)) {
+        throw "node.exe not found beside $npmCmd. Install Node.js 20+."
+    }
+    $normalized = $nodeDir.TrimEnd('\')
+    $already = @($env:PATH -split ';' | ForEach-Object { $_.TrimEnd('\') }) -contains $normalized
+    if (-not $already) {
+        $env:PATH = "$nodeDir;$env:PATH"
+    }
+}
+
 function Find-Python {
     foreach ($name in @("py", "python", "python3")) {
         $cmd = Get-Command $name -ErrorAction SilentlyContinue
@@ -98,6 +113,7 @@ function Test-VenvPython([string]$venvPy) {
 if (-not $SkipWeb) {
     Write-Host "=== 1/3 Build web UI ===" -ForegroundColor Cyan
     $npm = Find-Npm
+    Add-NodeToPath $npm
     Set-Location $Web
     if (-not (Test-Path "node_modules")) {
         & $npm install

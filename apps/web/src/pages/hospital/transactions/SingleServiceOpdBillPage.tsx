@@ -334,12 +334,19 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
         lines,
         payment_mode_id: paymentModeId,
       }
-      const saved = billId
+      const updating = Boolean(billId)
+      const saved = updating
         ? await api.patch<Bill>(`/hospital/single-service-opd/bills/${billId}`, body)
         : await api.post<Bill>('/hospital/single-service-opd/bills', { ...body, option_id: option.id })
-      setBillId(saved.id)
-      setBillNo(saved.bill_no)
-      setOk(`${billId ? 'Updated' : 'Saved'} bill ${saved.bill_no}`)
+      setOk(`${updating ? 'Updated' : 'Saved'} bill ${saved.bill_no} — form cleared for the next bill`)
+      resetForm(option, modes)
+      setHits([])
+      setQ('')
+      try {
+        await openHospitalReport(`/hospital/reports/single-service-opd/${saved.id}/html`)
+      } catch (printErr) {
+        setError(`Bill ${saved.bill_no} saved, but print preview could not open. ${errMsg(printErr)}`)
+      }
       await loadReport()
     } catch (err) {
       setError(errMsg(err))

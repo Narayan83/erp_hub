@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { listAll } from './billing/paged'
@@ -22,13 +22,15 @@ import {
 import './billing/hospital-bill.css'
 
 type Props = { mode?: 'create' | 'modify'; initialBillId?: string }
-type CatalogRow = CatalogService & { qty: number; checked: boolean }
+type CatalogRow = CatalogService & { qty: number; checked: boolean; pick: number }
 type PayAmount = Record<string, { amount: string; document_no: string }>
 
 export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   const [params] = useSearchParams()
   const modify = mode === 'modify'
   const admissionFromQuery = params.get('admission_id')
+  const billFromQuery = params.get('bill_id')
+  const editing = modify || Boolean(billFromQuery)
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
@@ -60,6 +62,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   const [status, setStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const cashFollow = useRef(true)
 
   const gross = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.rate, 0), [lines])
   const afterDiscount = Math.max(gross - discount, 0)
@@ -69,6 +72,17 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     [payAmounts],
   )
   const balance = Number((net - paid).toFixed(2))
+
+  useEffect(() => {
+    if (!cashFollow.current || !payModes.length) return
+    const cash = payModes.find((m) => m.is_cash || m.code === 'CASH') || payModes[0]
+    setPayAmounts((prev) => {
+      const next: PayAmount = {}
+      for (const m of payModes) next[m.id] = { amount: '', document_no: prev[m.id]?.document_no || '' }
+      next[cash.id] = { amount: net > 0 ? net.toFixed(2) : '', document_no: next[cash.id]?.document_no || '' }
+      return next
+    })
+  }, [net, payModes])
   const stayDays = useMemo(() => {
     try {
       const a = new Date(admissionDate)
@@ -105,7 +119,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
       catalogAll
         .filter((s) => !categoryId || s.group_id === categoryId)
         .filter((s) => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
-        .map((s) => ({ ...s, qty: 1, checked: false, rate: money(s.rate) })),
+        .map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })),
     )
   }, [catalogAll, catalogSearch, categoryId])
 
@@ -115,7 +129,8 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
 
   useEffect(() => {
     if (initialBillId) void loadBill(initialBillId)
-  }, [initialBillId])
+    else if (billFromQuery) void loadBill(billFromQuery)
+  }, [initialBillId, billFromQuery])
 
   async function refreshDeposit(patientId: string) {
     try {
@@ -174,6 +189,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   }
 
   function applyBill(bill: IpdBillDetail) {
+    cashFollow.current = false
     setBillId(bill.id)
     setBillNo(bill.bill_no)
     setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
@@ -212,8 +228,8 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
 
   function addSelected() {
     const next = [...lines]
-    for (const row of catalogRows) {
-      if (!row.checked) continue
+    const picked = catalogRows.filter((row) => row.checked).sort((a, b) => (a.pick || 0) - (b.pick || 0))
+    for (const row of picked) {
       const existing = next.find((l) => l.service_id === row.id)
       if (existing) existing.quantity += row.qty || 1
       else {
@@ -233,6 +249,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   }
 
   function fillBalance() {
+    cashFollow.current = true
     const cash = payModes.find((m) => m.is_cash || m.code === 'CASH') || payModes[0]
     if (!cash) return
     setPayAmounts((prev) => {
@@ -244,11 +261,37 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   }
 
   function clearPayments() {
+    cashFollow.current = false
     setPayAmounts((prev) => {
       const next: PayAmount = {}
       for (const id of Object.keys(prev)) next[id] = { amount: '', document_no: '' }
       return next
     })
+  }
+
+  function clearForm() {
+    cashFollow.current = true
+    setPatient(null)
+    setPatientNo('')
+    setAdmission(null)
+    setBillId(null)
+    setBillNo('')
+    setDoctorId('')
+    setWardId('')
+    setBedNo('')
+    setAdmissionDate(todayIso())
+    setDischargeDate(todayIso())
+    setBillDate(todayIso())
+    setScheme('')
+    setDiscount(0)
+    setAdjustAdvance(0)
+    setHideAdvance(false)
+    setDeposit(0)
+    setLines([])
+    setCatalogSearch('')
+    setCategoryId('')
+    clearPayments()
+    cashFollow.current = true
   }
 
   function enterAdvance() {
@@ -263,7 +306,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   async function onSubmit() {
     setError(null)
     if (!patient) return setError('Select patient')
-    if (!doctorId && !modify) return setError('Doctor is required')
+    if (!doctorId && !editing) return setError('Doctor is required')
     if (!lines.length) return setError('Add at least one service')
     if (dischargeDate < admissionDate) return setError('Discharge date must be ≥ admission date')
     if (deposit > 0.01 && gross > 0 && adjustAdvance <= 0) {
@@ -309,7 +352,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     setBusy(true)
     try {
       let saved: IpdBillDetail
-      if (modify && billId) {
+      if (editing && billId) {
         const { doctor_id: _d, admission_id: _a, ...updateBody } = payload
         saved = await api.put<IpdBillDetail>(`/hospital/ipd-discharge/${billId}`, updateBody)
       } else {
@@ -324,8 +367,13 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
       try {
         await openHospitalReport(`/hospital/reports/ipd-bill/${saved.id}/html`)
       } catch {
-        /* optional */
+        setError(`Bill ${saved.bill_no} saved, but print preview could not open.`)
       }
+      if (!editing) {
+        clearForm()
+        setBillNo(saved.bill_no)
+        setStatus(`Saved ${saved.bill_no} — form cleared for the next bill`)
+      } else applyBill(saved)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -349,7 +397,12 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
                   value={patientNo}
                   readOnly={modify}
                   onChange={(e) => setPatientNo(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && void findPatient()}
+                  onBlur={() => void findPatient()}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    void findPatient()
+                  }}
                 />
                 {!modify && (
                   <button className="hms-btn" type="button" onClick={() => void findPatient()}>
@@ -476,12 +529,13 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
                         style={{ textAlign: 'right' }}
                         placeholder="0"
                         value={payAmounts[m.id]?.amount || ''}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          cashFollow.current = false
                           setPayAmounts((prev) => ({
                             ...prev,
                             [m.id]: { document_no: prev[m.id]?.document_no || '', amount: e.target.value },
                           }))
-                        }
+                        }}
                       />
                     </td>
                   </tr>
@@ -490,7 +544,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
             </table>
             <div className="hms-pay-foot">
               <span className="paid">Paid: {paid.toFixed(2)}</span>
-              <span className="bal">Balance: {balance.toFixed(2)}</span>
+              <span className="bal">Receivable: {balance.toFixed(2)}</span>
             </div>
           </div>
         </aside>
@@ -540,8 +594,8 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
                 <tr>
                   <th style={{ width: 34 }}>Add</th>
                   <th>Service</th>
-                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 80 }}>Rate</th>
+                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 70 }}>Code</th>
                   <th style={{ width: 110 }}>Service Group</th>
                 </tr>
@@ -555,12 +609,29 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
                         checked={r.checked}
                         onChange={(e) =>
                           setCatalogRows((rows) =>
-                            rows.map((x, i) => (i === idx ? { ...x, checked: e.target.checked } : x)),
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, checked: e.target.checked, pick: e.target.checked ? Date.now() : 0 } : x,
+                            ),
                           )
                         }
                       />
                     </td>
                     <td>{r.name}</td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={r.rate}
+                        onChange={(e) =>
+                          setCatalogRows((rows) =>
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, rate: Math.max(0, Number(e.target.value) || 0) } : x,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
                     <td>
                       <input
                         type="number"
@@ -575,7 +646,6 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
                         }
                       />
                     </td>
-                    <td>{money(r.rate).toFixed(2)}</td>
                     <td>{r.code}</td>
                     <td>{r.group_name}</td>
                   </tr>
@@ -650,7 +720,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
 
           <div className="hms-bill-footer">
             <button className="hms-btn hms-btn-primary" type="button" disabled={busy} onClick={() => void onSubmit()}>
-              {busy ? 'Saving…' : modify ? 'Update Bill' : 'Discharge & Save Bill'}
+              {busy ? 'Saving…' : editing ? 'Update Bill' : 'Discharge & Save Bill'}
             </button>
             <button
               className="hms-btn"

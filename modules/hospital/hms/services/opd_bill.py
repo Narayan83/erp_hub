@@ -31,22 +31,10 @@ from modules.hospital.hms.services.bill_payment import (
     resolve_payment_entries,
     summarize_payment_names,
 )
-from modules.hospital.hms.reports.bill_context import _line_name_sort_key as _service_line_sort_key
+from modules.hospital.hms.reports.bill_context import _entry_order_key
 from modules.hospital.hms.services.billing_sharing import billing_rate_for_service_master, resolve_line_sharing_fields
 from modules.hospital.hms.services.cashbook_posting import CashbookPostingService
 from modules.hospital.hms.services.opd_token import OpdTokenService
-
-
-def _assign_alphabetical_sort(lines: list) -> None:
-    """Store bill lines in the same A–Z order shown on the billing screen."""
-    lines.sort(
-        key=lambda line: (
-            (line.service_name or "").casefold(),
-            (line.service_code or "").casefold(),
-        )
-    )
-    for index, line in enumerate(lines):
-        line.sort_order = index
 
 
 class OpdBillService:
@@ -101,7 +89,7 @@ class OpdBillService:
                 "token_session": token_session,
                 "lines": [
                     self._line_to_read(line)
-                    for line in sorted(active_lines, key=_service_line_sort_key)
+                    for line in sorted(active_lines, key=_entry_order_key)
                 ],
             }
         )
@@ -236,7 +224,6 @@ class OpdBillService:
             line = await self._make_bill_line(service, entry, index=index)
             gross += Decimal(str(line.amount))
             lines.append(line)
-        _assign_alphabetical_sort(lines)
 
         net = gross + data.admin_charges - data.scheme_discount - data.adjust_advance
         if net < 0:
@@ -342,7 +329,6 @@ class OpdBillService:
             line = await self._make_bill_line(service, entry, index=index)
             gross += Decimal(str(line.amount))
             lines.append(line)
-        _assign_alphabetical_sort(lines)
         return lines, gross
 
     async def update_bill(

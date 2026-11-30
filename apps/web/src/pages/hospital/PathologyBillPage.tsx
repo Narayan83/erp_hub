@@ -20,7 +20,7 @@ import './billing/hospital-bill.css'
 
 type Props = { mode?: 'create' | 'modify' | 'reprint' | 'cancel'; initialBillId?: string }
 
-type CatalogRow = CatalogService & { qty: number; checked: boolean }
+type CatalogRow = CatalogService & { qty: number; checked: boolean; pick: number }
 
 type PathologyBillDetail = {
   id: string
@@ -99,6 +99,10 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
 
   const gross = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.rate, 0), [lines])
   const net = Math.max(gross + adminCharges - schemeDiscount - adjustAdvance, 0)
+  const cashMode = payModes.find((m) => m.is_cash || m.code === 'CASH')
+  const payingCash = isCash && (!cashMode || !paymentModeId || paymentModeId === cashMode.id)
+  const cashAmount = payingCash ? net : 0
+  const receivable = isCash ? 0 : net
 
   useEffect(() => {
     void (async () => {
@@ -121,7 +125,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
       if (!departmentId && pathDept) setDepartmentId(pathDept.id)
       const cash = (pms || []).find((m) => m.is_cash || m.code === 'CASH') || (pms || [])[0]
       if (!paymentModeId && cash) setPaymentModeId(cash.id)
-      setCatalogRows((services || []).map((s) => ({ ...s, qty: 1, checked: false, rate: money(s.rate) })))
+      setCatalogRows((services || []).map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })))
     })().catch((e) => setError(String(e)))
   }, [])
 
@@ -141,7 +145,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
             s.code.toLowerCase().includes(q) ||
             (s.group_name || '').toLowerCase().includes(q),
         )
-        .map((s) => ({ ...s, qty: 1, checked: false, rate: money(s.rate) })),
+        .map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })),
     )
   }, [catalogAll, catalogSearch, categoryId])
 
@@ -246,8 +250,8 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
 
   function addSelected() {
     const next = [...lines]
-    for (const row of catalogRows) {
-      if (!row.checked) continue
+    const picked = catalogRows.filter((row) => row.checked).sort((a, b) => (a.pick || 0) - (b.pick || 0))
+    for (const row of picked) {
       const existing = next.find((l) => l.service_id === row.id)
       if (existing) existing.quantity += row.qty || 1
       else {
@@ -466,7 +470,12 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                   value={patientNo}
                   readOnly={modify || readOnlyLookup}
                   onChange={(e) => setPatientNo(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && void findPatient()}
+                  onBlur={() => void findPatient()}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    void findPatient()
+                  }}
                   placeholder="Patient No"
                 />
                 {!modify && !readOnlyLookup && (
@@ -629,6 +638,10 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
             <label>NET AMOUNT</label>
             <input className="hms-net-input" readOnly value={net.toFixed(2)} />
           </div>
+          <div className="hms-pay-foot">
+            <span className="paid">Cash: {cashAmount.toFixed(2)}</span>
+            <span className="bal">Receivable: {receivable.toFixed(2)}</span>
+          </div>
         </aside>
 
         <section className="hms-bill-right">
@@ -724,8 +737,8 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                 <tr>
                   <th style={{ width: 34 }}>Add</th>
                   <th>Service</th>
-                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 80 }}>Rate</th>
+                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 70 }}>Code</th>
                   <th style={{ width: 90 }}>Category</th>
                 </tr>
@@ -740,12 +753,30 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                         checked={r.checked}
                         onChange={(e) =>
                           setCatalogRows((rows) =>
-                            rows.map((x, i) => (i === idx ? { ...x, checked: e.target.checked } : x)),
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, checked: e.target.checked, pick: e.target.checked ? Date.now() : 0 } : x,
+                            ),
                           )
                         }
                       />
                     </td>
                     <td>{r.name}</td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        disabled={readOnlyLookup}
+                        value={r.rate}
+                        onChange={(e) =>
+                          setCatalogRows((rows) =>
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, rate: Math.max(0, Number(e.target.value) || 0) } : x,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
                     <td>
                       <input
                         type="number"
@@ -761,7 +792,6 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                         }
                       />
                     </td>
-                    <td>{money(r.rate).toFixed(2)}</td>
                     <td>{r.code}</td>
                     <td>{r.group_name}</td>
                   </tr>

@@ -32,21 +32,9 @@ from modules.hospital.hms.services.bill_payment import (
     resolve_payment_entries,
     summarize_payment_names,
 )
-from modules.hospital.hms.reports.bill_context import _line_name_sort_key as _service_line_sort_key
+from modules.hospital.hms.reports.bill_context import _entry_order_key
 from modules.hospital.hms.services.billing_sharing import billing_rate_for_service_master, resolve_line_sharing_fields
 from modules.hospital.hms.services.cashbook_posting import CashbookPostingService
-
-
-def _assign_alphabetical_sort(lines: list) -> None:
-    """Store bill lines in the same A–Z order shown on the billing screen."""
-    lines.sort(
-        key=lambda line: (
-            (line.service_name or "").casefold(),
-            (line.service_code or "").casefold(),
-        )
-    )
-    for index, line in enumerate(lines):
-        line.sort_order = index
 
 
 class IpdDischargeService:
@@ -115,7 +103,7 @@ class IpdDischargeService:
                 "payments": active_payments,
                 "lines": [
                     self._line_to_read(line)
-                    for line in sorted(active_lines, key=_service_line_sort_key)
+                    for line in sorted(active_lines, key=_entry_order_key)
                 ],
             }
         )
@@ -312,7 +300,6 @@ class IpdDischargeService:
             line = await self._make_bill_line(service, entry, index=index)
             gross += Decimal(str(line.amount))
             lines.append(line)
-        _assign_alphabetical_sort(lines)
 
         net = gross + data.admin_charges - data.scheme_discount - data.adjust_advance
         if net < 0:
@@ -414,7 +401,6 @@ class IpdDischargeService:
             line = await self._make_bill_line(service, entry, index=index)
             gross += Decimal(str(line.amount))
             lines.append(line)
-        _assign_alphabetical_sort(lines)
         return lines, gross
 
     async def update_discharge(
@@ -566,11 +552,19 @@ class IpdDischargeService:
         )
         if payment_mode_name == "—" and bill.payment_mode:
             payment_mode_name = bill.payment_mode.name
+        patient_no = None
+        patient_name = None
+        if bill.patient:
+            patient_no = bill.patient.patient_no
+            parts = [bill.patient.first_name, bill.patient.middle_name, bill.patient.last_name]
+            patient_name = " ".join(p for p in parts if p)
         return IpdDischargeSummaryRead(
             id=bill.id,
             bill_no=bill.bill_no,
             bill_date=bill.bill_date,
             admission_no=bill.admission.admission_no if bill.admission else None,
+            patient_no=patient_no,
+            patient_name=patient_name,
             doctor_name=bill.doctor.full_name if bill.doctor else None,
             ward_name=bill.ward.name if bill.ward else None,
             net_amount=bill.net_amount,
@@ -581,6 +575,10 @@ class IpdDischargeService:
             payment_mode_name=payment_mode_name,
             created_at=bill.created_at,
         )
+
+    async def list_discharges(self) -> list[IpdDischargeSummaryRead]:
+        rows = await self.bill_repo.list_recent()
+        return [self._summary_to_read(row) for row in rows]
 
     async def list_discharges_by_patient(
         self,

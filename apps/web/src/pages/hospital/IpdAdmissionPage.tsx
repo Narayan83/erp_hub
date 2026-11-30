@@ -93,7 +93,7 @@ export function IpdAdmissionPage() {
             OPD Bill
           </button>
           <button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => navigate('/ipd_bill')}>
-            IPD Bill
+            IPD Bill List
           </button>
         </div>
       </div>

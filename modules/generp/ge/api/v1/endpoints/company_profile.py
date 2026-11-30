@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from erp_core.services.org_name import resolve_settings_name, store_settings_name
 from modules.generp.ge.api.deps import get_current_user, get_session, user_is_super_admin
 from modules.generp.ge.config import get_settings
 from modules.generp.ge.models.auth import User
@@ -43,6 +44,12 @@ def _delete_logo_file(logo_path: str | None) -> None:
         full.unlink()
 
 
+async def _present(session: AsyncSession, obj: CompanyProfile) -> CompanyProfileOut:
+    data = CompanyProfileOut.model_validate(obj)
+    data.name = await resolve_settings_name(session, obj)
+    return data
+
+
 async def _get_or_create(session: AsyncSession) -> CompanyProfile:
     obj = (
         await session.execute(select(CompanyProfile).where(CompanyProfile.code == "MAIN"))
@@ -56,7 +63,7 @@ async def _get_or_create(session: AsyncSession) -> CompanyProfile:
 
 @router.get("", response_model=CompanyProfileOut)
 async def get_profile(_u=Depends(get_current_user), session: AsyncSession = Depends(get_session)):
-    return await _get_or_create(session)
+    return await _present(session, await _get_or_create(session))
 
 
 @router.put("", response_model=CompanyProfileOut)
@@ -67,9 +74,12 @@ async def update_profile(
 ):
     obj = await _get_or_create(session)
     updates = data.model_dump(exclude_unset=True)
+    name = updates.pop("name", None)
     prev_source = (getattr(obj, "sale_rate_source", None) or "product_master").strip().lower()
     for k, v in updates.items():
         setattr(obj, k, v)
+    if name is not None and str(name).strip():
+        store_settings_name(obj, str(name))
     await session.flush()
     if "allow_negative_stock" in updates:
         cfg = (
@@ -83,7 +93,7 @@ async def update_profile(
     new_source = (getattr(obj, "sale_rate_source", None) or "product_master").strip().lower()
     if new_source == SALE_RATE_FIFO and prev_source != SALE_RATE_FIFO:
         await seed_missing_opening_lots(session)
-    return obj
+    return await _present(session, obj)
 
 
 @router.post("/logo", response_model=CompanyProfileOut)
@@ -108,7 +118,7 @@ async def upload_logo(
     dest.write_bytes(data)
     obj.logo_path = filename
     await session.flush()
-    return obj
+    return await _present(session, obj)
 
 
 @router.delete("/logo", response_model=CompanyProfileOut)
@@ -117,7 +127,7 @@ async def delete_logo(_u=Depends(get_current_user), session: AsyncSession = Depe
     _delete_logo_file(obj.logo_path)
     obj.logo_path = None
     await session.flush()
-    return obj
+    return await _present(session, obj)
 
 
 def _reset_password_ok(given: str, expected: str) -> bool:

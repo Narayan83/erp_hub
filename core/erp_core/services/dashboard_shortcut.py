@@ -43,10 +43,10 @@ HOST_DEFAULT_SHORTCUTS: dict[str, tuple[tuple[str, str, str, int], ...]] = {
         ("pathology_bill", "Pathology Bill", "Pathology billing", 3),
         ("advance_collection", "Collect Advance", "Advance collection", 4),
         ("in_patient_admission", "IPD Admission", "IPD admission", 5),
-        ("ipd_bill", "IPD Bill", "Inpatient billing", 6),
+        ("ipd_bill", "IPD Bill List", "Inpatient billing", 6),
     ),
     "in_patient_discharge": (
-        ("ipd_bill", "Admitted List", "IPD bill / admitted list", 1),
+        ("ipd_bill", "IPD Bill List", "IPD bill list", 1),
         ("ipd_bill_reprint", "Reprint Bill", "IPD bill reprint", 2),
         ("diagnose_management", "Discharge Summary", "Discharge summary", 3),
         ("advance_collection", "Collect Advance", "Advance collection", 4),

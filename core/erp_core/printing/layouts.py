@@ -123,6 +123,7 @@ BILL_CATALOG: list[dict[str, Any]] = [
     {"id": "qty", "label": "Qty", "band": "columns", "align": "right", "width": 10},
     {"id": "amount", "label": "Amount", "band": "columns", "align": "right", "width": 12},
     {"id": "gross_amount", "label": "Gross", "band": "totals"},
+    {"id": "sub_total", "label": "Sub total", "band": "totals"},
     {"id": "admin_charges", "label": "Admin charges", "band": "totals"},
     {"id": "scheme_discount", "label": "Discount", "band": "totals"},
     {"id": "adjust_advance", "label": "Advance adjusted", "band": "totals"},

@@ -1,37 +1,18 @@
 /**
- * Print the bill HTML on this computer.
- * The server only sends the HTML. The browser print dialog uses this PC's printers and copies.
+ * Send the preview HTML to the printer chosen in Print Master on this PC.
+ * The browser print dialog is not used — the same HTML the preview shows is printed.
  */
+import { api } from '../api/client'
+import { loadSavedPrinter } from '../lib/printPreferences'
 
-export function printHtmlOnThisPc(html: string): void {
+export async function printHtmlOnThisPc(html: string, reportCode?: string): Promise<string> {
   const markup = String(html || '')
   if (!markup.trim()) throw new Error('Nothing to print')
-
-  const frame = document.createElement('iframe')
-  frame.setAttribute('title', 'Print')
-  frame.setAttribute('aria-hidden', 'true')
-  frame.style.position = 'fixed'
-  frame.style.right = '0'
-  frame.style.bottom = '0'
-  frame.style.width = '0'
-  frame.style.height = '0'
-  frame.style.border = '0'
-  document.body.appendChild(frame)
-
-  const doc = frame.contentDocument
-  const win = frame.contentWindow
-  if (!doc || !win) {
-    frame.remove()
-    throw new Error('Could not open the print dialog on this computer')
-  }
-
-  doc.open()
-  doc.write(markup)
-  doc.close()
-
-  const cleanup = () => window.setTimeout(() => frame.remove(), 400)
-  win.onafterprint = cleanup
-  win.focus()
-  win.print()
-  window.setTimeout(cleanup, 120_000)
+  const printer = await loadSavedPrinter(reportCode)
+  const result = await api.post<{ message?: string; printer?: string }>('/print-configs/print', {
+    html: markup,
+    printer_name: printer || null,
+    copies: 1,
+  })
+  return result.message || `Sent to ${result.printer || 'the printer'}`
 }

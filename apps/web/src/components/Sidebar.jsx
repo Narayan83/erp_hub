@@ -194,8 +194,7 @@ export default function Sidebar({
         <div className="sb-logo">{(() => { const Logo = brandIcon(product); return <Logo size={18} /> })()}</div>
         {!collapsed && (
           <div>
-            <h1>{displayName || "ERP"}</h1>
-            <p>{product}</p>
+            <h1 title={displayName || "ERP"}>{displayName || "ERP"}</h1>
           </div>
         )}
         <button className="sb-toggle" onClick={() => setCollapsed(!collapsed)} aria-label="Toggle sidebar" type="button">

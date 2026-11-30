@@ -893,6 +893,100 @@ def _prepare_print_html(html: str, width_mm: float, height_mm: float | None = No
     return text[: match.start()] + pin + text[match.start() :]
 
 
+def html_to_pdf_bytes(html: str) -> bytes:
+    """PDF of the preview HTML at the designed page size.
+
+    xhtml2pdf cannot paint the absolute millimetre sheet (it errors or drops
+    borders and positions). Chromium prints the same HTML the preview shows.
+    """
+    browser = _find_chromium()
+    if not browser:
+        raise RuntimeError("Microsoft Edge or Chrome is required to create a PDF")
+    page_w, page_h = _page_size_from_html(html or "")
+    width = page_w or 210.0
+    height = page_h or 297.0
+    pinned = _prepare_print_html(html or "", width, height)
+
+    import shutil
+    import uuid
+
+    folder = Path(tempfile.gettempdir()) / f"erp-pdf-{uuid.uuid4().hex}"
+    folder.mkdir(parents=True, exist_ok=True)
+    html_path = folder / "bill.html"
+    pdf_path = folder / "bill.pdf"
+    log_path = folder / "chromium.log"
+    html_path.write_text(pinned, encoding="utf-8")
+    flags = _subprocess_flags()
+    profile_dir = folder / "profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    html_uri = html_path.resolve().as_uri()
+    pdf_arg = _chrome_path_arg(pdf_path)
+    profile_arg = _chrome_path_arg(profile_dir)
+    attempts: list[tuple[str, list[str]]] = [
+        (
+            "print-to-pdf/headless=new",
+            [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-extensions",
+                "--no-pdf-header-footer",
+                f"--user-data-dir={profile_arg}",
+                f"--print-to-pdf={pdf_arg}",
+                html_uri,
+            ],
+        ),
+        (
+            "print-to-pdf/headless",
+            [
+                browser,
+                "--headless",
+                "--disable-gpu",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-extensions",
+                "--no-pdf-header-footer",
+                f"--user-data-dir={profile_arg}",
+                f"--print-to-pdf={pdf_arg}",
+                html_uri,
+            ],
+        ),
+    ]
+    errors: list[str] = []
+    try:
+        with _CHROME_LOCK:
+            for label, cmd in attempts:
+                if pdf_path.exists():
+                    try:
+                        pdf_path.unlink()
+                    except OSError:
+                        pass
+                with log_path.open("w", encoding="utf-8", errors="replace") as log_file:
+                    result = subprocess.run(
+                        cmd,
+                        stdout=log_file,
+                        stderr=subprocess.STDOUT,
+                        timeout=60,
+                        check=False,
+                        creationflags=flags,
+                    )
+                if pdf_path.is_file() and pdf_path.stat().st_size >= 200:
+                    data = pdf_path.read_bytes()
+                    if data.startswith(b"%PDF"):
+                        return data
+                detail = ""
+                try:
+                    detail = log_path.read_text(encoding="utf-8", errors="replace").strip()
+                except OSError:
+                    detail = ""
+                errors.append(f"{label}: {detail[:180] or f'exit {result.returncode}'}")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    raise RuntimeError("Could not create the PDF. " + " | ".join(errors))
+
+
 def print_html_document(
     html: str,
     printer_name: str | None = None,

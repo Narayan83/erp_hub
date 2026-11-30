@@ -118,6 +118,8 @@ export type IpdBillSummary = {
   id: string
   bill_no: string
   bill_date: string
+  patient_no?: string | null
+  patient_name?: string | null
   admission_no?: string | null
   doctor_name?: string | null
   ward_name?: string | null

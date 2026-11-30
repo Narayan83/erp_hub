@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { publishProfileName } from '../../lib/profileName'
 import { api } from '../api/client'
 import type { Company } from '../types'
 
@@ -42,6 +43,7 @@ export function SettingsPage() {
     try {
       const saved = await api.put<Company>('/company', form)
       setForm({ ...empty, ...saved })
+      publishProfileName(saved.name_en)
       setMsg('Company master saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed')

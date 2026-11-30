@@ -172,6 +172,7 @@ export function PatientFind({
           placeholder="Patient no / name / mobile"
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onBlur={() => void find()}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return
             e.preventDefault()

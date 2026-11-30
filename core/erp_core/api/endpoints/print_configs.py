@@ -260,22 +260,18 @@ class _PdfJobIn(BaseModel):
 @router.post("/pdf")
 async def download_pdf(data: _PdfJobIn, _u: User = Depends(get_current_user)):
     """PDF of the exact HTML shown in the print preview, for every product."""
-    from io import BytesIO
-
     html = (data.html or "").strip()
     if not html:
         raise HTTPException(status_code=400, detail="HTML content required")
+    from erp_core.printing.local import html_to_pdf_bytes
+
     try:
-        from xhtml2pdf import pisa
-    except ImportError as exc:
-        raise HTTPException(status_code=503, detail="PDF generation is unavailable") from exc
-    buffer = BytesIO()
-    result = pisa.CreatePDF(html, dest=buffer, encoding="utf-8")
-    if result.err:
-        raise HTTPException(status_code=400, detail="PDF generation failed")
+        content = html_to_pdf_bytes(html)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (data.title or "Document"))[:60] or "Document"
     return Response(
-        content=buffer.getvalue(),
+        content=content,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe}.pdf"'},
     )

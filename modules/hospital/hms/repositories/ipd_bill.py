@@ -105,6 +105,7 @@ class IpdBillRepository(BaseRepository[IpdBill]):
         result = await self.session.execute(
             select(IpdBill)
             .options(
+                selectinload(IpdBill.patient),
                 selectinload(IpdBill.doctor),
                 selectinload(IpdBill.ward),
                 selectinload(IpdBill.admission),
@@ -116,6 +117,25 @@ class IpdBillRepository(BaseRepository[IpdBill]):
             .where(IpdBill.patient_id == patient_id)
             .where(IpdBill.is_active.is_(True))
             .order_by(IpdBill.bill_date.desc(), IpdBill.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def list_recent(self, *, limit: int = 200) -> list[IpdBill]:
+        result = await self.session.execute(
+            select(IpdBill)
+            .options(
+                selectinload(IpdBill.patient),
+                selectinload(IpdBill.doctor),
+                selectinload(IpdBill.ward),
+                selectinload(IpdBill.admission),
+                selectinload(IpdBill.payment_mode),
+                selectinload(IpdBill.payments)
+                .selectinload(IpdBillPayment.payment_mode)
+                .selectinload(PaymentMode.ledger),
+            )
+            .where(IpdBill.is_active.is_(True))
+            .order_by(IpdBill.bill_date.desc(), IpdBill.created_at.desc())
+            .limit(limit)
         )
         return list(result.scalars().all())
 

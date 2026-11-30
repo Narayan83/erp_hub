@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
+import { publishProfileName } from '../../lib/profileName'
 import { useAuth } from '../../auth/AuthContext'
 import { isSuperAdmin } from '../../auth/roles'
 import { PackageMenusDialog } from '../../components/generp/PackageMenusDialog'
@@ -98,6 +99,7 @@ export function CompanyProfilePage() {
         lot_enabled: form.lot_enabled === true,
       })
       setForm(withFlags(saved))
+      publishProfileName(saved.name)
       alert('Settings saved.')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Save failed')
@@ -159,6 +161,7 @@ export function CompanyProfilePage() {
       const res = await api.post<{ message?: string }>('/company-profile/reset-company', { password })
       const data = await api.get<CompanyProfile>('/company-profile')
       applyProfile(data)
+      publishProfileName(data.name)
       setResetOpen(false)
       setResetCode('')
       alert(res.message || 'Company data cleared.')

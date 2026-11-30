@@ -1,0 +1,383 @@
+/* Keyboard pharmacy bills. Scoped so hospital chrome and Bootstrap stay as they are. */
+
+.erp-main:has(> .med-bill) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.erp-main:has(> .med-bill) > .hms-shortcut-bar,
+.hms-module-popup-body:has(> .med-bill) > .hms-shortcut-bar {
+  flex: none;
+}
+
+.hms-module-popup-body:has(> .med-bill) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.med-bill {
+  --mb-brand: #1e40af;
+  --mb-brand-soft: #dbeafe;
+  --mb-border: #cbd5e1;
+  --mb-text: #0f172a;
+  --mb-muted: #475569;
+  --mb-danger: #dc2626;
+  --mb-info: #2563eb;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -0.25rem -0.35rem;
+  padding: 8px;
+  background: #fff;
+  color: var(--mb-text);
+  font-size: 12px;
+}
+
+.hms-module-popup-body > .med-bill {
+  margin: 0;
+}
+
+.med-bill .mb-banner {
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.med-bill .mb-banner.error {
+  background: #fef2f2;
+  color: var(--mb-danger);
+  border: 1px solid #fecaca;
+}
+
+.med-bill .mb-banner.ok {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.med-bill .mb-hint {
+  color: var(--mb-muted);
+  font-size: 11px;
+}
+
+.med-bill .mb-row,
+.med-bill .mb-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+.med-bill .mb-row {
+  z-index: 6;
+}
+
+.med-bill .mb-entry {
+  z-index: 5;
+  background: #f8fafc;
+  border: 1px solid var(--mb-border);
+  border-radius: 4px;
+  padding: 8px;
+}
+
+.med-bill .mb-title {
+  flex: 1;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--mb-brand);
+  min-width: 140px;
+}
+
+.med-bill .mb-bill-no {
+  font-weight: 700;
+  border: 1px solid var(--mb-border);
+  padding: 4px 10px;
+  min-width: 9em;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.med-bill .mb-label {
+  color: var(--mb-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.med-bill .mb-input,
+.med-bill .input {
+  border: 1px solid var(--mb-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  min-height: 30px;
+  background: #fff;
+  color: var(--mb-text);
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.med-bill .mb-input:focus,
+.med-bill .input:focus {
+  outline: 2px solid var(--mb-brand-soft);
+  border-color: var(--mb-brand);
+}
+
+.med-bill .mb-input:disabled,
+.med-bill .input:disabled {
+  background: #f1f5f9;
+}
+
+.med-bill .mb-grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+.med-bill .mb-narrow {
+  width: 88px;
+}
+
+.med-bill .mb-date {
+  width: 138px;
+}
+
+.med-bill .mb-batch {
+  width: 168px;
+}
+
+.med-bill .mb-btn {
+  border: 1px solid var(--mb-border);
+  background: #fff;
+  color: var(--mb-text);
+  border-radius: 4px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 30px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.med-bill .mb-btn:hover:not(:disabled) {
+  border-color: var(--mb-brand);
+}
+
+.med-bill .mb-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.med-bill .mb-btn-primary {
+  background: var(--mb-brand);
+  border-color: var(--mb-brand);
+  color: #fff;
+}
+
+.med-bill .mb-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.med-bill .mb-body {
+  display: grid;
+  grid-template-columns: 1fr minmax(240px, 320px);
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.med-bill.no-pay .mb-body {
+  grid-template-columns: 1fr;
+}
+
+.med-bill .mb-items,
+.med-bill .mb-pay {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.med-bill .mb-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--mb-border);
+  background: #fff;
+}
+
+.med-bill table.mb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.med-bill .mb-table th {
+  background: #f1f5f9;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 4px;
+  border: 1px solid var(--mb-border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+}
+
+.med-bill .mb-table td {
+  border: 1px solid var(--mb-border);
+  padding: 2px 4px;
+  vertical-align: middle;
+}
+
+.med-bill .mb-table tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.med-bill .mb-table tr.selected {
+  background: var(--mb-brand-soft);
+}
+
+.med-bill .mb-table input,
+.med-bill .mb-table select {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  min-height: 24px;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.med-bill .mb-table input.num {
+  text-align: right;
+}
+
+.med-bill .mb-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.med-bill .mb-item-totals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.med-bill .mb-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.med-bill .mb-chip {
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--mb-border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: #fff;
+}
+
+.med-bill .mb-chip.net {
+  border-color: var(--mb-brand);
+  color: var(--mb-brand);
+}
+
+.med-bill .mb-pay {
+  border: 1px solid var(--mb-border);
+  border-radius: 4px;
+  background: #fff;
+  padding: 8px;
+  gap: 6px;
+}
+
+.med-bill .mb-pay h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.med-bill .mb-summary {
+  border: 2px solid var(--mb-info);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.med-bill .mb-summary.brand {
+  border-color: var(--mb-brand);
+}
+
+.med-bill .mb-summary-cap {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mb-info);
+}
+
+.med-bill .mb-summary.brand .mb-summary-cap {
+  color: var(--mb-brand);
+}
+
+.med-bill .mb-summary-val {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.med-bill .mb-balance {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mb-danger);
+}
+
+.med-bill .typeahead-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+}
+
+.med-bill .typeahead-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--mb-border);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+.med-bill .typeahead-list li button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 0;
+  color: var(--mb-text);
+}
+
+.med-bill .typeahead-list li button:hover,
+.med-bill .typeahead-list li button.active {
+  background: var(--mb-brand-soft);
+}
+
+.med-bill .mb-empty {
+  color: var(--mb-muted);
+  padding: 8px;
+}

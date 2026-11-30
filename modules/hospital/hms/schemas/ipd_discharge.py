@@ -104,6 +104,8 @@ class IpdDischargeSummaryRead(BaseModel):
     bill_no: str
     bill_date: date
     admission_no: str | None = None
+    patient_no: str | None = None
+    patient_name: str | None = None
     doctor_name: str | None = None
     ward_name: str | None = None
     net_amount: Decimal

@@ -15,7 +15,7 @@ export function opdBillPrintJob(id: string, billNo?: string | null): HospitalPri
   }
 }
 
-/** Hospital opens the one core preview. Print uses this computer's print dialog. */
+/** Hospital opens the one core preview. Print sends that page to this computer's printer. */
 export function HospitalPrintPreview({ job, onClose }: { job: HospitalPrintJob; onClose: () => void }) {
   return <PrintJobPreview job={job} onClose={onClose} onPrint={printHtmlOnThisPc} />
 }

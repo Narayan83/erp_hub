@@ -73,6 +73,14 @@ async def create_ipd_discharge(
     return await IpdDischargeService(session).discharge(data, entered_by_user_id=current_user.id)
 
 
+@router.get("", response_model=list[IpdDischargeSummaryRead])
+async def list_ipd_discharges(
+    _: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await IpdDischargeService(session).list_discharges()
+
+
 @router.get("/by-patient", response_model=list[IpdDischargeSummaryRead])
 async def list_ipd_discharges_by_patient(
     patient_id: str | None = Query(None),

@@ -23,7 +23,7 @@ export type CorePrintPreviewProps = {
   reportCode?: string
   billFormat?: string
   onBillFormatChange?: (format: string) => void
-  onPrint?: (html: string) => void
+  onPrint?: (html: string, reportCode?: string) => void | Promise<string | void>
   pdfName?: string
   excelName?: string
   loadError?: string
@@ -158,6 +158,30 @@ export function CorePrintPreview({
   const dragging = useRef<{ dx: number; dy: number } | null>(null)
   const resizing = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
+  const fitted = useRef(false)
+
+  useEffect(() => {
+    if (!pageInfo || fitted.current || kind !== 'page') return
+    fitted.current = true
+    const chromeW = 28
+    const chromeH = 150
+    const maxW = Math.max(420, window.innerWidth - 24)
+    const maxH = Math.max(360, window.innerHeight - 24)
+    const ratio = pageInfo.widthMm / Math.max(1, pageInfo.heightMm)
+    let innerH = maxH - chromeH
+    let innerW = innerH * ratio
+    if (innerW > maxW - chromeW) {
+      innerW = maxW - chromeW
+      innerH = innerW / ratio
+    }
+    const w = Math.round(innerW + chromeW)
+    const h = Math.round(innerH + chromeH)
+    setBox({ w, h })
+    setPos({
+      x: Math.max(8, Math.round((window.innerWidth - w) / 2)),
+      y: Math.max(8, Math.round((window.innerHeight - h) / 2)),
+    })
+  }, [pageInfo, kind])
 
   const fitFrame = useCallback(() => {
     if (kind === 'page') return
@@ -171,14 +195,14 @@ export function CorePrintPreview({
     setFrameSize(kind === 'thermal' ? { width: 312, height: 360 } : barcodeFrameGuess(html))
   }, [html, kind])
 
-  const print = () => {
+  const print = async () => {
     if (!html) return
     setPrintError('')
     setPrintOk('')
     setBusy(true)
     try {
-      onPrint(html)
-      setPrintOk('Opened the print dialog on this computer')
+      const result = await Promise.resolve(onPrint(html, reportCode))
+      setPrintOk(typeof result === 'string' && result ? result : 'Sent to the printer')
     } catch (err) {
       setPrintError(err instanceof Error ? err.message : 'Print failed')
     } finally {
@@ -330,7 +354,7 @@ export function CorePrintPreview({
                   html={html}
                   widthMm={pageInfo.widthMm}
                   heightMm={pageInfo.heightMm}
-                  maxScale={mode === 'maximized' ? 2 : 1}
+                  maxScale={4}
                   fitMode="contain"
                 />
               </div>
@@ -407,7 +431,7 @@ export function PrintJobPreview({
 }: {
   job: ProductPrintJob
   onClose: () => void
-  onPrint?: (html: string) => void
+  onPrint?: (html: string, reportCode?: string) => void | Promise<string | void>
 }) {
   const [html, setHtml] = useState(job.html || '')
   const [loadError, setLoadError] = useState('')

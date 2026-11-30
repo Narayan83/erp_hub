@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
+import { publishProfileName } from '../../lib/profileName'
 import { useAuth } from '../../auth/AuthContext'
 import { ClearDatabaseDialog } from './ClearDatabaseDialog'
 import './billing/hms-master.css'
@@ -218,6 +219,7 @@ export function HospitalProfilePage() {
       }
       const saved = await api.put<Profile>('/hospital/hospital-profile', payload)
       setForm({ ...EMPTY, ...saved })
+      publishProfileName(saved.name)
       setOk('Settings saved. Report headings will use the updated company name and address.')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

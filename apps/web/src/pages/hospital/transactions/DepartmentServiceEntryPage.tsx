@@ -115,9 +115,12 @@ export function DepartmentServiceEntryPage() {
       })
       setSavedId(saved.id)
       setSavedBillNo(saved.bill_no || '')
-      setOk(`Saved bill ${saved.bill_no}`)
+      setOk(`Saved bill ${saved.bill_no} — form cleared for the next bill`)
+      setPrintJob(opdBillPrintJob(saved.id, saved.bill_no))
       setLines([])
       setPatient(null)
+      setCatalog([])
+      setSearch('')
     } catch (e) {
       setError(errMsg(e))
     } finally {

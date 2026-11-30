@@ -50,7 +50,7 @@ MENU_DEFINITIONS = [
     ("modify_bill", "Modify Bill", "transactions", 2, 105, 'MODIFYBL', None),
     ("opd_bill", "OPD Bill", "billing", 1, 115, 'OPBL', None),
     ("opd_bill_reprint", "OPD Bill Reprint", "billing", 2, None, 'OPBLRP', None),
-    ("ipd_bill", "IPD Bill", "billing", 3, None, 'IPBL', None),
+    ("ipd_bill", "IPD Bill List", "billing", 3, None, 'IPBL', None),
     ("ipd_bill_reprint", "IPD Bill Reprint", "billing", 4, None, 'IPBLRP', None),
     ("in_patient_admission", "IPD Admission", "billing", 5, 43, None, None),
     ("in_patient_discharge", "IPD Discharge", "billing", 6, 44, None, None),

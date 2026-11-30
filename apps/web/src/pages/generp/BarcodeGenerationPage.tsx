@@ -541,8 +541,8 @@ export function BarcodeGenerationPage() {
     setPrintOk('')
     setPrintError('')
     try {
-      printHtmlOnThisPc(html)
-      setPrintOk(`Opened the print dialog for ${count} label${count === 1 ? '' : 's'}`)
+      const message = await printHtmlOnThisPc(html)
+      setPrintOk(message || `Sent ${count} label${count === 1 ? '' : 's'} to the printer`)
     } catch (err) {
       setPrintError(err instanceof Error ? err.message : 'Print failed')
     }
@@ -606,8 +606,8 @@ export function BarcodeGenerationPage() {
     setPrintOk('')
     setPrintError('')
     try {
-      printHtmlOnThisPc(html)
-      setPrintOk(`Opened the print dialog for ${count} label${count === 1 ? '' : 's'}`)
+      const message = await printHtmlOnThisPc(html)
+      setPrintOk(message || `Sent ${count} label${count === 1 ? '' : 's'} to the printer`)
     } catch (err) {
       setPrintError(err instanceof Error ? err.message : 'Print failed')
     }

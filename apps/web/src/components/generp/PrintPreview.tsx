@@ -14,7 +14,7 @@ type Props = {
   onSaveDefault?: (printer: string, copies: number) => void | Promise<void>
 }
 
-/** GenERP opens the one core preview. Print uses this computer's print dialog. */
+/** GenERP opens the one core preview. Print sends that page to this computer's printer. */
 export function PrintPreview({ title, html, onClose, reportCode, billFormat, onBillFormatChange }: Props) {
   return (
     <CorePrintPreview

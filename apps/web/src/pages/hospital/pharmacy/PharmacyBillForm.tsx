@@ -1,8 +1,10 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../../api/client'
-import '../billing/hms-master.css'
-import type { Patient, Doctor, PayMode } from '../billing/types'
+import { Typeahead } from '../../../components/generp/Typeahead'
+import { openHospitalReport } from '../billing/report'
+import type { Doctor, Patient, PayMode } from '../billing/types'
 import { errMsg, fmtMoney, PHARMACY_ITEM_TYPES, todayIso, unwrapList, useOptions } from '../shared/hmsShared'
+import './medicine-bill.css'
 
 export type PharmacyBillKind = 'sale' | 'sale-return' | 'purchase' | 'purchase-return' | 'indent'
 
@@ -23,7 +25,7 @@ const CONFIG: Record<PharmacyBillKind, KindConfig> = {
     lastInfoPath: '/hospital/pharmacy/sale-bills/last-info',
     batchPath: '/hospital/pharmacy/stock-batches',
     party: 'patient',
-    saveLabel: 'Save Bill',
+    saveLabel: 'Save',
   },
   'sale-return': {
     title: 'Medicine Sales Return',
@@ -32,21 +34,21 @@ const CONFIG: Record<PharmacyBillKind, KindConfig> = {
     lastInfoPath: '/hospital/pharmacy/sale-returns/last-info',
     batchPath: '/hospital/pharmacy/returnable-sale-batches',
     party: 'patient',
-    saveLabel: 'Save Return',
+    saveLabel: 'Save',
   },
   purchase: {
     title: 'Medicine Purchase Bill',
     postPath: '/hospital/pharmacy/purchase-bills',
     lastInfoPath: '/hospital/pharmacy/purchase-bills/last-info',
     party: 'supplier',
-    saveLabel: 'Save Bill',
+    saveLabel: 'Save',
   },
   'purchase-return': {
     title: 'Medicine Purchase Return',
     hint: 'Return quantity cannot exceed current stock.',
     postPath: '/hospital/pharmacy/purchase-returns',
     party: 'supplier',
-    saveLabel: 'Save Return',
+    saveLabel: 'Save',
   },
   indent: {
     title: 'Medicine Indent',
@@ -54,7 +56,7 @@ const CONFIG: Record<PharmacyBillKind, KindConfig> = {
     postPath: '/hospital/pharmacy/indents',
     batchPath: '/hospital/pharmacy/stock-batches',
     party: 'ward',
-    saveLabel: 'Save Indent',
+    saveLabel: 'Save',
   },
 }
 
@@ -77,7 +79,6 @@ type Line = {
   item_id: string
   code: string
   name: string
-  unit?: string | null
   item_type: string
   stock_qty: number
   quantity: string
@@ -89,55 +90,157 @@ type Line = {
   batches: Batch[]
 }
 
-type Saved = { bill_no: string; net_amount: number | string }
+type PatientRow = Patient & {
+  scheme?: string | null
+  contact_address1?: string | null
+  contact_address2?: string | null
+}
 
-const n = (v: string) => Number(v) || 0
+type Saved = { id?: string; bill_no: string; net_amount: number | string }
+
+const n = (v: string | number) => Number(v) || 0
+
+function round2(v: number) {
+  return Math.round((v + Number.EPSILON) * 100) / 100
+}
+
+function fmt(v: number, decimals = 2) {
+  return (Number.isFinite(v) ? v : 0).toFixed(decimals)
+}
+
+function parseNum(v: string) {
+  const x = Number(v)
+  return Number.isFinite(x) ? x : 0
+}
+
+function isoDate(v: string | null | undefined) {
+  if (!v) return ''
+  return String(v).slice(0, 10)
+}
 
 function lineAmounts(l: Line) {
-  const amount = n(l.quantity) * n(l.rate)
-  const tax = (amount * n(l.tax_percent)) / 100
-  const disc = (amount * n(l.disc_percent)) / 100
-  return { amount, tax, disc, net: amount + tax - disc }
+  const amount = round2(n(l.quantity) * n(l.rate))
+  const tax = round2((amount * n(l.tax_percent)) / 100)
+  const disc = round2((amount * n(l.disc_percent)) / 100)
+  return { amount, tax, disc, net: round2(amount + tax - disc) }
+}
+
+function takenQty(lines: Line[], itemId: string, batchNo: string | null, exceptKey?: string) {
+  return lines.reduce((sum, line) => {
+    if (line.key === exceptKey) return sum
+    if (line.item_id !== itemId) return sum
+    if (batchNo !== null && (line.batch_no || '') !== batchNo) return sum
+    return sum + Math.max(0, Math.floor(n(line.quantity)))
+  }, 0)
+}
+
+function focusAndSelect(el: HTMLElement | null | undefined) {
+  if (!el) return false
+  if ('disabled' in el && (el as HTMLInputElement).disabled) return false
+  el.focus()
+  if (el instanceof HTMLInputElement && el.type !== 'date' && !el.readOnly) el.select()
+  return true
+}
+
+function afterPaint(fn: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(fn))
+}
+
+function EditableNum({
+  value,
+  decimals = 2,
+  onCommit,
+}: {
+  value: number
+  decimals?: number
+  onCommit: (n: number) => void
+}) {
+  const [text, setText] = useState(fmt(value, decimals))
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    if (!focused) setText(fmt(value, decimals))
+  }, [value, decimals, focused])
+
+  return (
+    <input
+      className="num"
+      value={text}
+      onFocus={(e) => {
+        setFocused(true)
+        e.target.select()
+      }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        setFocused(false)
+        onCommit(parseNum(text))
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+      }}
+    />
+  )
 }
 
 let keySeq = 0
 
 /**
- * Shared desktop-style bill entry for pharmacy sale / purchase / return / indent screens.
- * See CONFIG above for the endpoint used per kind.
+ * Keyboard bill entry for pharmacy sale, purchase, return, and indent.
+ * Batch and expiry are picked from stock on sale / return / indent, and typed on purchase.
  */
 export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const cfg = CONFIG[kind]
-  const isReturn = kind === 'sale-return' || kind === 'purchase-return'
+  const showMoney = cfg.party !== 'ward'
+  const picksBatch = !!cfg.batchPath
 
   const [billDate, setBillDate] = useState(todayIso())
   const [lines, setLines] = useState<Line[]>([])
-  const [billDiscount, setBillDiscount] = useState('0')
+  const [billDisc, setBillDisc] = useState(0)
   const [remarks, setRemarks] = useState('')
   const [lastInfo, setLastInfo] = useState<{ last_bill_no: string | null; next_preview: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedRow, setSelectedRow] = useState(-1)
 
-  // party: patient
   const [patientNo, setPatientNo] = useState('')
   const [patientId, setPatientId] = useState('')
   const [patientName, setPatientName] = useState('')
+  const [mobile, setMobile] = useState('')
   const [doctorId, setDoctorId] = useState('')
   const [scheme, setScheme] = useState('')
-  const [payModeId, setPayModeId] = useState('')
-  const [isCash, setIsCash] = useState(true)
   const [address1, setAddress1] = useState('')
   const [address2, setAddress2] = useState('')
-  // party: supplier / ward
   const [supplierId, setSupplierId] = useState('')
   const [invoiceNo, setInvoiceNo] = useState('')
   const [wardName, setWardName] = useState('')
 
-  // item search
   const [itemType, setItemType] = useState('MD')
-  const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<SearchHit[]>([])
+  const [entryText, setEntryText] = useState('')
+  const [entryName, setEntryName] = useState('')
+  const [current, setCurrent] = useState<SearchHit | null>(null)
+  const [batches, setBatches] = useState<Batch[]>([])
+  const [batchNo, setBatchNo] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [qtyIn, setQtyIn] = useState(1)
+  const [rateIn, setRateIn] = useState(0)
+  const [discIn, setDiscIn] = useState(0)
+
+  const [payAmounts, setPayAmounts] = useState<Record<string, number>>({})
+  const [payDocs, setPayDocs] = useState<Record<string, string>>({})
+  const [paymentsDirty, setPaymentsDirty] = useState(false)
+
+  const entryRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const batchInputRef = useRef<HTMLInputElement>(null)
+  const batchSelectRef = useRef<HTMLSelectElement>(null)
+  const expiryRef = useRef<HTMLInputElement>(null)
+  const qtyRef = useRef<HTMLInputElement>(null)
+  const rateRef = useRef<HTMLInputElement>(null)
+  const discRef = useRef<HTMLInputElement>(null)
+  const saveRef = useRef<() => void>(() => {})
+  const clearRef = useRef<() => void>(() => {})
+  const busyRef = useRef(false)
 
   const doctors = useOptions<Doctor>(
     '/hospital/doctors',
@@ -151,6 +254,26 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   )
   const wards = useOptions<{ id: string; name: string }>('/hospital/wards', (w) => ({ value: w.name, label: w.name }))
 
+  const expiryLocked = picksBatch && batches.length > 0
+  const ready = !!current
+
+  const searchItems = useCallback(
+    async (q: string) => {
+      const rows = await api.get<SearchHit[]>('/hospital/pharmacy/items/search', {
+        q,
+        item_type: itemType,
+        limit: 20,
+      })
+      return unwrapList<SearchHit>(rows)
+    },
+    [itemType],
+  )
+
+  const searchPatients = useCallback(async (q: string) => {
+    const rows = await api.get<unknown>('/hospital/patients', { search: q, page: 1, page_size: 12 })
+    return unwrapList<PatientRow>(rows)
+  }, [])
+
   async function loadLastInfo() {
     if (!cfg.lastInfoPath) return
     try {
@@ -162,30 +285,65 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
 
   useEffect(() => {
     void loadLastInfo()
+    afterPaint(() => entryRef.current?.focus())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind])
 
-  useEffect(() => {
-    const q = query.trim()
-    if (!q) {
-      setHits([])
-      return
-    }
-    const t = window.setTimeout(() => {
-      api
-        .get<SearchHit[]>('/hospital/pharmacy/items/search', { q, item_type: itemType, limit: 20 })
-        .then((d) => setHits(unwrapList<SearchHit>(d)))
-        .catch(() => setHits([]))
-    }, 250)
-    return () => window.clearTimeout(t)
-  }, [query, itemType])
+  function focusBatch() {
+    return focusAndSelect(batchSelectRef.current || batchInputRef.current)
+  }
+
+  function clearEntry(nextDisc = billDisc) {
+    setEntryText('')
+    setEntryName('')
+    setCurrent(null)
+    setBatches([])
+    setBatchNo('')
+    setExpiry('')
+    setQtyIn(1)
+    setRateIn(0)
+    setDiscIn(nextDisc)
+  }
+
+  function resetBill() {
+    setLines([])
+    setBillDisc(0)
+    setRemarks('')
+    setPatientNo('')
+    setPatientId('')
+    setPatientName('')
+    setMobile('')
+    setDoctorId('')
+    setScheme('')
+    setAddress1('')
+    setAddress2('')
+    setSupplierId('')
+    setInvoiceNo('')
+    setWardName('')
+    setSelectedRow(-1)
+    setPaymentsDirty(false)
+    setPayAmounts({})
+    setPayDocs({})
+    clearEntry(0)
+    afterPaint(() => entryRef.current?.focus())
+  }
+
+  function applyPatient(hit: PatientRow) {
+    setPatientId(hit.id)
+    setPatientNo(hit.patient_no)
+    setPatientName(hit.full_name)
+    setMobile(hit.mobile || hit.phone || '')
+    setScheme(hit.scheme || '')
+    setAddress1(hit.contact_address1 || '')
+    setAddress2(hit.contact_address2 || '')
+    setError(null)
+  }
 
   async function findPatient() {
     const q = patientNo.trim()
     if (!q) return
-    setError(null)
     try {
-      const res = await api.get<{ items: Patient[] }>('/hospital/patients/search', {
+      const res = await api.get<{ items: PatientRow[] }>('/hospital/patients/search', {
         patient_no: q,
         page: 1,
         page_size: 5,
@@ -196,88 +354,218 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
         setError('Patient not found')
         return
       }
-      setPatientId(hit.id)
-      setPatientNo(hit.patient_no)
-      setPatientName(hit.full_name)
+      applyPatient(hit)
     } catch (e) {
       setError(errMsg(e))
     }
   }
 
-  async function addItem(hit: SearchHit) {
-    const base: Line = {
-      key: `l${++keySeq}`,
-      item_id: hit.id,
-      code: hit.code,
-      name: hit.name,
-      unit: hit.unit,
-      item_type: itemType,
-      stock_qty: hit.stock_qty,
-      quantity: '1',
-      rate: String(kind === 'purchase' || kind === 'purchase-return' ? 0 : hit.sale_rate ?? hit.mrp ?? 0),
-      batch_no: '',
-      expiry_date: '',
-      tax_percent: '0',
-      disc_percent: '0',
-      batches: [],
+  async function findMobile() {
+    const digits = mobile.replace(/\D/g, '')
+    if (digits.length < 6) return
+    try {
+      const res = await api.get<{ items: PatientRow[] }>('/hospital/patients/search', {
+        mobile: digits,
+        page: 1,
+        page_size: 5,
+        active_only: true,
+      })
+      if (res.items?.[0]) applyPatient(res.items[0])
+    } catch {
+      /* a walk-in mobile does not have to match a patient */
     }
-    setQuery('')
-    setHits([])
+  }
+
+  function applyBatch(batch: Batch | undefined) {
+    if (!batch) {
+      setBatchNo('')
+      setExpiry('')
+      return
+    }
+    setBatchNo(batch.batch_no || '')
+    setExpiry(isoDate(batch.expiry_date))
+    if (batch.rate != null && kind !== 'purchase' && kind !== 'purchase-return') {
+      setRateIn(Number(batch.rate) || 0)
+    }
+  }
+
+  async function takeItem(hit: SearchHit) {
+    setError(null)
+    setCurrent(hit)
+    setEntryText(hit.code)
+    setEntryName(hit.name)
+    setQtyIn(1)
+    setDiscIn(billDisc)
+    const typedRate = kind === 'purchase' || kind === 'purchase-return' ? 0 : Number(hit.sale_rate ?? hit.mrp ?? 0)
+    setRateIn(typedRate)
+    setBatches([])
+    setBatchNo('')
+    setExpiry('')
+    let loaded: Batch[] = []
     if (cfg.batchPath) {
       try {
-        const batches = await api.get<Batch[]>(cfg.batchPath, { code: hit.code, item_type: itemType })
-        base.batches = batches || []
-        const b = base.batches.find((x) => x.stock_qty > 0 || kind === 'sale-return') || null
-        if (b) {
-          base.batch_no = b.batch_no || ''
-          base.expiry_date = b.expiry_date || ''
-          if (b.rate != null) base.rate = String(b.rate)
-        }
-      } catch {
-        /* batches are optional; user can still key the line */
+        loaded = (await api.get<Batch[]>(cfg.batchPath, { code: hit.code, item_type: itemType })) || []
+        setBatches(loaded)
+        applyBatch(loaded.find((b) => b.stock_qty > 0) || loaded[0])
+      } catch (e) {
+        setError(errMsg(e))
       }
     }
-    setLines((p) => [...p, base])
-  }
-
-  function patchLine(key: string, patch: Partial<Line>) {
-    setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)))
-  }
-
-  function pickBatch(l: Line, batchNo: string) {
-    const b = l.batches.find((x) => (x.batch_no || '') === batchNo)
-    patchLine(l.key, {
-      batch_no: batchNo,
-      expiry_date: b?.expiry_date || '',
-      ...(b?.rate != null ? { rate: String(b.rate) } : {}),
+    afterPaint(() => {
+      if (!focusBatch()) focusAndSelect(qtyRef.current)
     })
   }
 
-  const totals = useMemo(() => {
-    const gross = lines.reduce((s, l) => s + lineAmounts(l).net, 0)
-    const discount = Math.min(n(billDiscount), gross)
-    const sub = gross - discount
-    const rounded = Math.round(sub)
-    return { gross, discount, roundOff: rounded - sub, net: rounded }
-  }, [lines, billDiscount])
-
-  function reset() {
-    setLines([])
-    setBillDiscount('0')
-    setRemarks('')
-    setPatientNo('')
-    setPatientId('')
-    setPatientName('')
-    setDoctorId('')
-    setScheme('')
-    setAddress1('')
-    setAddress2('')
-    setSupplierId('')
-    setInvoiceNo('')
-    setWardName('')
-    setQuery('')
-    setHits([])
+  async function resolveQuery(text: string) {
+    const q = text.trim()
+    if (!q) {
+      entryRef.current?.focus()
+      return
+    }
+    if (current && (q.toLowerCase() === current.code.toLowerCase() || q.toLowerCase() === current.name.toLowerCase())) {
+      focusAndSelect(nameRef.current)
+      return
+    }
+    try {
+      const hits = await searchItems(q)
+      const exact = hits.find((h) => h.code.toLowerCase() === q.toLowerCase()) || (hits.length === 1 ? hits[0] : null)
+      if (!exact) {
+        setError(hits.length ? 'Select an item from the list' : 'Item not found')
+        return
+      }
+      await takeItem(exact)
+    } catch (e) {
+      setError(errMsg(e))
+    }
   }
+
+  function onEntryBatch(next: string) {
+    setBatchNo(next)
+    const batch = batches.find((b) => (b.batch_no || '') === next)
+    if (!batch) return
+    setExpiry(isoDate(batch.expiry_date))
+    if (batch.rate != null && kind !== 'purchase' && kind !== 'purchase-return') setRateIn(Number(batch.rate) || 0)
+  }
+
+  function focusAfterBatch() {
+    if (!expiryLocked && focusAndSelect(expiryRef.current)) return
+    focusAndSelect(qtyRef.current)
+  }
+
+  function focusAfterRate() {
+    if (showMoney && focusAndSelect(discRef.current)) return
+    addCurrent()
+  }
+
+  function stockError(item: { id: string; name: string; stock_qty: number }, list: Batch[], chosen: string, qty: number, exceptKey?: string) {
+    if (kind === 'purchase') return null
+    if ((kind === 'sale' || kind === 'sale-return') && list.length) {
+      const batch = list.find((b) => (b.batch_no || '') === chosen)
+      const available = batch ? Number(batch.stock_qty) || 0 : 0
+      const needed = takenQty(lines, item.id, chosen, exceptKey) + qty
+      if (needed > available) {
+        return `Insufficient stock for ${item.name}. Available ${available}, required ${needed}.`
+      }
+      return null
+    }
+    if (kind === 'purchase-return' || kind === 'indent') {
+      const needed = takenQty(lines, item.id, null, exceptKey) + qty
+      if (needed > item.stock_qty) {
+        return `Insufficient stock for ${item.name}. Available ${item.stock_qty}, required ${needed}.`
+      }
+    }
+    return null
+  }
+
+  function addCurrent() {
+    if (!current) {
+      setError('Choose an item')
+      entryRef.current?.focus()
+      return
+    }
+    const qty = Math.max(1, Math.round(qtyIn) || 1)
+    const problem = stockError(current, batches, batchNo, qty)
+    if (problem) {
+      setError(problem)
+      qtyRef.current?.focus()
+      return
+    }
+    const line: Line = {
+      key: `l${++keySeq}`,
+      item_id: current.id,
+      code: current.code,
+      name: current.name,
+      item_type: itemType,
+      stock_qty: current.stock_qty,
+      quantity: String(qty),
+      rate: String(rateIn || 0),
+      batch_no: batchNo,
+      expiry_date: expiry,
+      tax_percent: '0',
+      disc_percent: showMoney ? String(discIn || 0) : '0',
+      batches: batches.map((b) => ({ ...b })),
+    }
+    setLines((prev) => [...prev, line])
+    setSelectedRow(-1)
+    setError(null)
+    clearEntry()
+    afterPaint(() => entryRef.current?.focus())
+  }
+
+  function patchLine(key: string, patch: Partial<Line>) {
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  }
+
+  function commitQty(l: Line, raw: number) {
+    const qty = Math.max(1, Math.round(raw) || 1)
+    const problem = stockError({ id: l.item_id, name: l.name, stock_qty: l.stock_qty }, l.batches, l.batch_no, qty, l.key)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setError(null)
+    patchLine(l.key, { quantity: String(qty) })
+  }
+
+  function pickLineBatch(l: Line, next: string) {
+    const batch = l.batches.find((b) => (b.batch_no || '') === next)
+    patchLine(l.key, {
+      batch_no: next,
+      expiry_date: batch ? isoDate(batch.expiry_date) : l.expiry_date,
+      ...(batch?.rate != null && kind !== 'purchase' && kind !== 'purchase-return' ? { rate: String(batch.rate) } : {}),
+    })
+  }
+
+  function applyBillDisc(pct: number) {
+    const value = Math.min(100, Math.max(0, pct || 0))
+    setBillDisc(value)
+    setDiscIn(value)
+    setLines((prev) => prev.map((l) => ({ ...l, disc_percent: String(value) })))
+  }
+
+  function removeSelected() {
+    if (selectedRow < 0 || selectedRow >= lines.length) return
+    setLines((prev) => prev.filter((_, i) => i !== selectedRow))
+    setSelectedRow(-1)
+  }
+
+  const totals = useMemo(() => {
+    const exact = lines.reduce((sum, line) => sum + lineAmounts(line).net, 0)
+    const tax = lines.reduce((sum, line) => sum + lineAmounts(line).tax, 0)
+    const gross = lines.reduce((sum, line) => sum + lineAmounts(line).amount - lineAmounts(line).disc, 0)
+    const net = showMoney ? Math.round(exact) : exact
+    return { gross, tax, roundOff: net - exact, net }
+  }, [lines, showMoney])
+
+  useEffect(() => {
+    if (cfg.party !== 'patient' || paymentsDirty) return
+    const modes = payModes.rows
+    if (!modes.length) return
+    const cash = modes.find((m) => m.is_cash) || modes.find((m) => /cash/i.test(m.name)) || modes[0]
+    const next: Record<string, number> = {}
+    for (const mode of modes) next[mode.id] = mode.id === cash.id ? totals.net : 0
+    setPayAmounts(next)
+  }, [cfg.party, paymentsDirty, payModes.rows, totals.net])
 
   function linePayload(l: Line) {
     return {
@@ -286,25 +574,53 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       rate: n(l.rate),
       batch_no: l.batch_no.trim() || null,
       expiry_date: l.expiry_date || null,
-      tax_percent: n(l.tax_percent),
-      line_discount_percent: n(l.disc_percent),
+      tax_percent: showMoney ? n(l.tax_percent) : 0,
+      line_discount_percent: showMoney ? n(l.disc_percent) : 0,
     }
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
+  async function save() {
+    if (busyRef.current) return
     setError(null)
-    setSaved(null)
     if (!lines.length) {
       setError('Add at least one item')
+      entryRef.current?.focus()
       return
     }
     if (kind === 'indent' && !wardName.trim()) {
       setError('Ward is required')
       return
     }
-    const common = { bill_date: billDate, remarks: remarks.trim() || null }
-    const pricing = { discount_amount: totals.discount, round_off: Number(totals.roundOff.toFixed(2)) }
+    const paid = payModes.rows.reduce((sum, mode) => sum + (payAmounts[mode.id] || 0), 0)
+    if (cfg.party === 'patient') {
+      const balance = round2(totals.net - paid)
+      if (balance < -0.009) {
+        setError('Paid amount is more than the bill total.')
+        return
+      }
+      if (balance > 0.009 && !patientName.trim()) {
+        setError('Enter a patient name for the unpaid balance.')
+        return
+      }
+    }
+
+    let paymentModeId: string | null = null
+    let isCash = true
+    let docNote = ''
+    if (cfg.party === 'patient' && payModes.rows.length) {
+      const top = [...payModes.rows].sort((a, b) => (payAmounts[b.id] || 0) - (payAmounts[a.id] || 0))[0]
+      if (top && (payAmounts[top.id] || 0) > 0) {
+        paymentModeId = top.id
+        isCash = Boolean(top.is_cash) && paid + 0.009 >= totals.net
+        const doc = (payDocs[top.id] || '').trim()
+        if (doc) docNote = `${top.name} ${doc}`
+      } else if (totals.net > 0) {
+        isCash = false
+      }
+    }
+    const note = [remarks.trim(), docNote].filter(Boolean).join(' · ') || null
+    const common = { bill_date: billDate, remarks: note }
+    const pricing = { discount_amount: 0, round_off: Number(totals.roundOff.toFixed(2)) }
     let body: unknown
     if (cfg.party === 'patient') {
       const doc = doctors.rows.find((d) => d.id === doctorId)
@@ -316,7 +632,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
         doctor_id: doctorId || null,
         doctor_name: doc?.full_name || null,
         scheme: scheme.trim() || null,
-        payment_mode_id: payModeId || null,
+        payment_mode_id: paymentModeId,
         is_cash: isCash,
         address1: address1.trim() || null,
         address2: address2.trim() || null,
@@ -335,312 +651,552 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     } else {
       body = { ...common, ward_name: wardName.trim(), lines: lines.map(linePayload) }
     }
+
+    busyRef.current = true
     setBusy(true)
     try {
       const res = await api.post<Saved>(cfg.postPath, body)
+      resetBill()
       setSaved(res)
-      reset()
       await loadLastInfo()
-    } catch (err) {
-      setError(errMsg(err))
+      const printPath =
+        kind === 'sale' || kind === 'sale-return'
+          ? `/hospital/reports/pharmacy-sale-bill/${res.id}/html`
+          : kind === 'purchase' || kind === 'purchase-return'
+            ? `/hospital/reports/pharmacy-purchase-bill/${res.id}/html`
+            : ''
+      if (res.id && printPath) {
+        try {
+          await openHospitalReport(printPath)
+        } catch (e) {
+          setError(`Saved ${res.bill_no}, but print failed. ${errMsg(e)}`)
+        }
+      }
+    } catch (e) {
+      setError(errMsg(e))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
 
-  const showBatchPicker = !!cfg.batchPath
-  const freeBatch = !cfg.batchPath // purchase screens: key batch/expiry manually
+  function clearAll() {
+    resetBill()
+    setSaved(null)
+    setError(null)
+  }
+
+  saveRef.current = () => {
+    void save()
+  }
+  clearRef.current = clearAll
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F9') {
+        e.preventDefault()
+        saveRef.current()
+      } else if (e.key === 'F5') {
+        e.preventDefault()
+        clearRef.current()
+      } else if (
+        e.key === 'Delete' &&
+        selectedRow >= 0 &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLSelectElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault()
+        removeSelected()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedRow, lines.length])
+
+  const entryStock = !current
+    ? null
+    : batches.length
+      ? (batches.find((b) => (b.batch_no || '') === batchNo)?.stock_qty ?? 0)
+      : current.stock_qty
+
+  const columns = showMoney
+    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Tax%', 'Amount']
+    : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount']
 
   return (
-    <div className="hms-page">
-      <h1>{cfg.title}</h1>
-      {cfg.hint && <div className="hint">{cfg.hint}</div>}
-      {error && <div className="hms-error">{error}</div>}
+    <div className={cfg.party === 'patient' ? 'med-bill' : 'med-bill no-pay'}>
+      {error && <div className="mb-banner error">{error}</div>}
       {saved && (
-        <div className="hms-ok">
+        <div className="mb-banner ok">
           Saved <strong>{saved.bill_no}</strong> — net {fmtMoney(saved.net_amount)}
         </div>
       )}
 
-      <form onSubmit={onSubmit}>
-        <div className="hms-box">
-          <div className="hms-box-title">Bill</div>
-          <div className="hms-grid hms-grid-4" style={{ marginTop: 4 }}>
-            {lastInfo && (
-              <div className="hms-field-wrap">
-                <label>Bill No (next)</label>
-                <input className="hms-field" readOnly value={lastInfo.next_preview} title={`Last: ${lastInfo.last_bill_no || '—'}`} />
-              </div>
-            )}
-            <div className="hms-field-wrap">
-              <label>Bill Date</label>
-              <input className="hms-field" type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
-            </div>
+      <div className="mb-row">
+        <span className="mb-label">Bill No</span>
+        <span className="mb-bill-no" title="The bill number is created when you save.">
+          {lastInfo?.next_preview || '—'}
+        </span>
+        <span className="mb-label">Date</span>
+        <input className="mb-input mb-date" type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+        <div className="mb-title">{cfg.title}</div>
+        {showMoney && (
+          <>
+            <span className="mb-label">Disc %</span>
+            <input
+              className="mb-input mb-narrow"
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={billDisc}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => applyBillDisc(Number(e.target.value) || 0)}
+            />
+          </>
+        )}
+        <span className="mb-hint">{lastInfo?.last_bill_no ? `Last ${lastInfo.last_bill_no}` : cfg.hint || 'Number assigned on save'}</span>
+        <button type="button" className="mb-btn mb-btn-primary" data-save-shortcut disabled={busy} onClick={() => void save()}>
+          {busy ? '…' : `F9 — ${cfg.saveLabel}`}
+        </button>
+      </div>
 
-            {cfg.party === 'patient' && (
-              <>
-                <div className="hms-field-wrap">
-                  <label>Patient No</label>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <input
-                      className="hms-field"
-                      value={patientNo}
-                      placeholder="Optional"
-                      onChange={(e) => {
-                        setPatientNo(e.target.value)
-                        setPatientId('')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          void findPatient()
-                        }
-                      }}
-                    />
-                    <button className="hms-btn" type="button" onClick={() => void findPatient()}>Find</button>
-                  </div>
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Patient Name</label>
-                  <input className="hms-field" value={patientName} onChange={(e) => setPatientName(e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Doctor</label>
-                  <select className="hms-field" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                    <option value="">—</option>
-                    {doctors.options.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Scheme</label>
-                  <input className="hms-field" value={scheme} onChange={(e) => setScheme(e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Payment Mode</label>
-                  <select
-                    className="hms-field"
-                    value={payModeId}
-                    onChange={(e) => {
-                      setPayModeId(e.target.value)
-                      const pm = payModes.rows.find((p) => p.id === e.target.value)
-                      if (pm?.is_cash != null) setIsCash(Boolean(pm.is_cash))
-                    }}
-                  >
-                    <option value="">—</option>
-                    {payModes.options.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Cash Bill</label>
-                  <input type="checkbox" checked={isCash} onChange={(e) => setIsCash(e.target.checked)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Address 1</label>
-                  <input className="hms-field" value={address1} onChange={(e) => setAddress1(e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Address 2</label>
-                  <input className="hms-field" value={address2} onChange={(e) => setAddress2(e.target.value)} />
-                </div>
-              </>
-            )}
-
-            {cfg.party === 'supplier' && (
-              <>
-                <div className="hms-field-wrap">
-                  <label>Supplier</label>
-                  <select className="hms-field" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-                    <option value="">—</option>
-                    {suppliers.options.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Invoice No</label>
-                  <input className="hms-field" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
-                </div>
-              </>
-            )}
-
-            {cfg.party === 'ward' && (
-              <div className="hms-field-wrap">
-                <label>Ward *</label>
-                <input className="hms-field" list="hms-ward-list" value={wardName} onChange={(e) => setWardName(e.target.value)} required />
-                <datalist id="hms-ward-list">
-                  {wards.options.map((o) => (
-                    <option key={o.value} value={o.value} />
-                  ))}
-                </datalist>
-              </div>
-            )}
-
-            <div className="hms-field-wrap">
-              <label>Remarks</label>
-              <input className="hms-field" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-            </div>
-          </div>
-        </div>
-
-        <div className="hms-box">
-          <div className="hms-box-title">Items</div>
-          <div className="hms-toolbar" style={{ marginTop: 4, position: 'relative' }}>
-            <label>Type</label>
-            <select className="hms-field" style={{ width: 130 }} value={itemType} onChange={(e) => setItemType(e.target.value)}>
-              {PHARMACY_ITEM_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
+      <div className="mb-row">
+        {cfg.party === 'patient' && (
+          <>
+            <span className="mb-label">Patient No</span>
+            <input
+              className="mb-input"
+              style={{ width: 110 }}
+              value={patientNo}
+              placeholder="Optional"
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => {
+                setPatientNo(e.target.value)
+                setPatientId('')
+              }}
+              onBlur={() => void findPatient()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void findPatient()
+              }}
+            />
+            <span className="mb-label">Mobile</span>
+            <input
+              className="mb-input"
+              style={{ width: 130 }}
+              value={mobile}
+              placeholder="Mobile"
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setMobile(e.target.value)}
+              onBlur={() => void findMobile()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void findMobile()
+              }}
+            />
+            <span className="mb-label">Patient</span>
+            <Typeahead
+              className="mb-grow"
+              value={patientName}
+              onChange={(value) => {
+                setPatientName(value)
+                setPatientId('')
+              }}
+              searchItems={searchPatients}
+              getLabel={(p) => `${p.patient_no} — ${p.full_name}`}
+              getKey={(p) => p.id}
+              placeholder="Walk-in / search name"
+              onSelect={applyPatient}
+            />
+            <span className="mb-label">Doctor</span>
+            <select className="mb-input" style={{ width: 160 }} value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+              <option value="">—</option>
+              {doctors.options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
-            <label>Search item</label>
-            <input
-              className="hms-field"
-              style={{ width: 320 }}
-              placeholder="Code / name / generic…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {hits.length > 0 && (
-              <div
-                className="hms-table-wrap"
-                style={{ position: 'absolute', top: 34, left: 200, zIndex: 20, width: 620, maxHeight: 260, boxShadow: '0 4px 12px rgba(0,0,0,.2)' }}
-              >
-                <table className="hms-table">
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Name</th>
-                      <th>Generic</th>
-                      <th>Sch</th>
-                      <th style={{ textAlign: 'right' }}>Stock</th>
-                      <th style={{ textAlign: 'right' }}>Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hits.map((h) => (
-                      <tr key={h.id} onClick={() => void addItem(h)}>
-                        <td>{h.code}</td>
-                        <td>{h.name}</td>
-                        <td>{h.generic_name}</td>
-                        <td>{h.schedule}</td>
-                        <td style={{ textAlign: 'right' }}>{h.stock_qty}</td>
-                        <td style={{ textAlign: 'right' }}>{fmtMoney(h.sale_rate ?? h.mrp)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+            <span className="mb-label">Scheme</span>
+            <input className="mb-input" style={{ width: 120 }} value={scheme} onChange={(e) => setScheme(e.target.value)} />
+          </>
+        )}
 
-          <div className="hms-table-wrap" style={{ maxHeight: 340 }}>
-            <table className="hms-table">
+        {cfg.party === 'supplier' && (
+          <>
+            <span className="mb-label">Supplier</span>
+            <select className="mb-input mb-grow" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              <option value="">—</option>
+              {suppliers.options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <span className="mb-label">Invoice</span>
+            <input className="mb-input" style={{ width: 140 }} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
+          </>
+        )}
+
+        {cfg.party === 'ward' && (
+          <>
+            <span className="mb-label">Ward</span>
+            <input
+              className="mb-input"
+              style={{ width: 220 }}
+              list="med-bill-wards"
+              value={wardName}
+              onChange={(e) => setWardName(e.target.value)}
+            />
+            <datalist id="med-bill-wards">
+              {wards.options.map((o) => (
+                <option key={o.value} value={o.value} />
+              ))}
+            </datalist>
+          </>
+        )}
+
+        <span className="mb-label">Narration</span>
+        <input
+          className="mb-input mb-grow"
+          value={remarks}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setRemarks(e.target.value)}
+        />
+      </div>
+
+      <div className="mb-entry" data-enter="native">
+        <span className="mb-label">Type</span>
+        <select
+          className="mb-input"
+          style={{ width: 130 }}
+          value={itemType}
+          onChange={(e) => {
+            setItemType(e.target.value)
+            clearEntry()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              entryRef.current?.focus()
+            }
+          }}
+        >
+          {PHARMACY_ITEM_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+        <span className="mb-label">Item</span>
+        <Typeahead
+          inputRef={entryRef}
+          className="mb-grow"
+          value={entryText}
+          onChange={(value) => {
+            setEntryText(value)
+            if (current && value.trim().toLowerCase() !== current.code.toLowerCase()) {
+              setCurrent(null)
+              setEntryName('')
+              setBatches([])
+              setBatchNo('')
+              setExpiry('')
+            }
+          }}
+          searchItems={searchItems}
+          getLabel={(hit) => `${hit.code} — ${hit.name} (${hit.stock_qty})`}
+          getKey={(hit) => hit.id}
+          pickExact={(q, hits) => hits.find((hit) => hit.code.toLowerCase() === q.trim().toLowerCase())}
+          placeholder="Code or name → Enter"
+          onSelect={(hit) => void takeItem(hit)}
+          onEnter={() => {
+            if (current) focusAndSelect(nameRef.current)
+            else void resolveQuery(entryText)
+          }}
+        />
+        <span className="mb-label">Product</span>
+        <input
+          ref={nameRef}
+          className="mb-input mb-grow"
+          value={entryName}
+          placeholder="Product name"
+          disabled={!ready}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setEntryName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            const typed = entryName.trim()
+            if (current && typed.toLowerCase() === current.name.toLowerCase()) {
+              focusBatch()
+              return
+            }
+            if (typed) void resolveQuery(typed)
+          }}
+        />
+        <span className="mb-label">Batch</span>
+        {expiryLocked ? (
+          <select
+            ref={batchSelectRef}
+            className="mb-input mb-batch"
+            value={batchNo}
+            disabled={!ready}
+            onChange={(e) => onEntryBatch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                focusAfterBatch()
+              }
+            }}
+          >
+            {batches.map((b, i) => (
+              <option key={`${b.batch_no || ''}-${i}`} value={b.batch_no || ''}>
+                {(b.batch_no || 'No batch') + ` (${b.stock_qty})`}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            ref={batchInputRef}
+            className="mb-input mb-batch"
+            value={batchNo}
+            placeholder="Batch"
+            disabled={!ready}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setBatchNo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                focusAfterBatch()
+              }
+            }}
+          />
+        )}
+        <span className="mb-label">Expiry</span>
+        <input
+          ref={expiryRef}
+          className="mb-input mb-date"
+          type="date"
+          value={expiry}
+          readOnly={expiryLocked}
+          disabled={!ready}
+          onChange={(e) => setExpiry(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              focusAndSelect(qtyRef.current)
+            }
+          }}
+        />
+        <span className="mb-label">Qty</span>
+        <input
+          ref={qtyRef}
+          className="mb-input mb-narrow"
+          type="number"
+          min={1}
+          step={1}
+          value={qtyIn}
+          disabled={!ready}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setQtyIn(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              focusAndSelect(rateRef.current)
+            }
+          }}
+        />
+        <span className="mb-label">Rate</span>
+        <input
+          ref={rateRef}
+          className="mb-input mb-narrow"
+          type="number"
+          min={0}
+          step={0.01}
+          value={rateIn}
+          disabled={!ready}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setRateIn(Number(e.target.value) || 0)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              focusAfterRate()
+            }
+          }}
+        />
+        {showMoney && (
+          <>
+            <span className="mb-label">Disc%</span>
+            <input
+              ref={discRef}
+              className="mb-input mb-narrow"
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={discIn}
+              disabled={!ready}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setDiscIn(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addCurrent()
+                }
+              }}
+            />
+          </>
+        )}
+        {entryStock !== null && <span className="mb-hint">Stock {entryStock}</span>}
+        <button type="button" className="mb-btn mb-btn-primary" disabled={!ready} onClick={addCurrent}>
+          Add
+        </button>
+      </div>
+
+      <div className="mb-body">
+        <div className="mb-items">
+          <div className="mb-table-wrap">
+            <table className="mb-table">
               <thead>
                 <tr>
-                  <th style={{ width: 28 }}>#</th>
-                  <th>Code</th>
-                  <th>Item</th>
-                  <th>Batch</th>
-                  <th>Expiry</th>
-                  <th style={{ width: 60, textAlign: 'right' }}>Stock</th>
-                  <th style={{ width: 70 }}>Qty</th>
-                  <th style={{ width: 90 }}>Rate</th>
-                  {cfg.party !== 'ward' && <th style={{ width: 70 }}>Tax %</th>}
-                  {cfg.party !== 'ward' && <th style={{ width: 70 }}>Disc %</th>}
-                  <th style={{ textAlign: 'right' }}>Amount</th>
-                  <th style={{ width: 36 }} />
+                  {columns.map((col) => (
+                    <th key={col}>{col}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l, i) => (
-                  <tr key={l.key} style={{ cursor: 'default' }}>
-                    <td>{i + 1}</td>
-                    <td>{l.code}</td>
-                    <td>{l.name}</td>
-                    <td>
-                      {showBatchPicker && l.batches.length > 0 ? (
-                        <select className="hms-field" value={l.batch_no} onChange={(e) => pickBatch(l, e.target.value)}>
-                          {l.batches.map((b, bi) => (
-                            <option key={bi} value={b.batch_no || ''}>
-                              {(b.batch_no || 'No batch') + ` (${b.stock_qty})`}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input className="hms-field" value={l.batch_no} onChange={(e) => patchLine(l.key, { batch_no: e.target.value })} />
+                {lines.map((l, i) => {
+                  const amounts = lineAmounts(l)
+                  return (
+                    <tr key={l.key} className={selectedRow === i ? 'selected' : ''} onClick={() => setSelectedRow(i)}>
+                      <td>{i + 1}</td>
+                      <td>{l.code}</td>
+                      <td>{l.name}</td>
+                      <td>
+                        {l.batches.length > 0 ? (
+                          <select value={l.batch_no} onChange={(e) => pickLineBatch(l, e.target.value)}>
+                            {l.batches.map((b, bi) => (
+                              <option key={`${b.batch_no || ''}-${bi}`} value={b.batch_no || ''}>
+                                {(b.batch_no || 'No batch') + ` (${b.stock_qty})`}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input value={l.batch_no} onChange={(e) => patchLine(l.key, { batch_no: e.target.value })} />
+                        )}
+                      </td>
+                      <td>
+                        <input
+                          type="date"
+                          value={l.expiry_date}
+                          readOnly={l.batches.length > 0}
+                          onChange={(e) => patchLine(l.key, { expiry_date: e.target.value })}
+                        />
+                      </td>
+                      <td>
+                        <EditableNum value={n(l.quantity)} decimals={0} onCommit={(value) => commitQty(l, value)} />
+                      </td>
+                      <td>
+                        <EditableNum value={n(l.rate)} onCommit={(value) => patchLine(l.key, { rate: String(value) })} />
+                      </td>
+                      {showMoney && (
+                        <td>
+                          <EditableNum
+                            value={n(l.disc_percent)}
+                            onCommit={(value) => patchLine(l.key, { disc_percent: String(Math.min(100, Math.max(0, value))) })}
+                          />
+                        </td>
                       )}
-                    </td>
-                    <td>
-                      <input
-                        className="hms-field"
-                        type="date"
-                        readOnly={showBatchPicker && !freeBatch && l.batches.length > 0}
-                        value={l.expiry_date}
-                        onChange={(e) => patchLine(l.key, { expiry_date: e.target.value })}
-                      />
-                    </td>
-                    <td style={{ textAlign: 'right' }}>{l.stock_qty}</td>
-                    <td><input className="hms-field" type="number" min={1} value={l.quantity} onChange={(e) => patchLine(l.key, { quantity: e.target.value })} /></td>
-                    <td><input className="hms-field" type="number" min={0} step="0.01" value={l.rate} onChange={(e) => patchLine(l.key, { rate: e.target.value })} /></td>
-                    {cfg.party !== 'ward' && (
-                      <td><input className="hms-field" type="number" min={0} step="0.01" value={l.tax_percent} onChange={(e) => patchLine(l.key, { tax_percent: e.target.value })} /></td>
-                    )}
-                    {cfg.party !== 'ward' && (
-                      <td><input className="hms-field" type="number" min={0} step="0.01" value={l.disc_percent} onChange={(e) => patchLine(l.key, { disc_percent: e.target.value })} /></td>
-                    )}
-                    <td style={{ textAlign: 'right' }}>{fmtMoney(lineAmounts(l).net)}</td>
-                    <td>
-                      <button className="hms-btn" type="button" onClick={() => setLines((p) => p.filter((x) => x.key !== l.key))}>×</button>
-                    </td>
-                  </tr>
-                ))}
+                      {showMoney && (
+                        <td>
+                          <EditableNum
+                            value={n(l.tax_percent)}
+                            onCommit={(value) => patchLine(l.key, { tax_percent: String(Math.max(0, value)) })}
+                          />
+                        </td>
+                      )}
+                      <td className="num">{fmtMoney(amounts.net)}</td>
+                    </tr>
+                  )
+                })}
                 {!lines.length && (
-                  <tr style={{ cursor: 'default' }}>
-                    <td colSpan={12} style={{ color: '#64748b' }}>Search and click an item to add it</td>
+                  <tr>
+                    <td className="mb-empty" colSpan={columns.length}>
+                      Type an item, then Enter through batch, expiry, qty and rate
+                    </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+          <div className="mb-item-totals">
+            <button type="button" className="mb-btn" disabled={selectedRow < 0} onClick={removeSelected}>
+              Remove
+            </button>
+            <div className="mb-chips">
+              <span className="mb-chip">Gross: {fmtMoney(totals.gross)}</span>
+              {showMoney && <span className="mb-chip">Tax: {fmtMoney(totals.tax)}</span>}
+              {showMoney && <span className="mb-chip">Round: {fmtMoney(totals.roundOff)}</span>}
+              <span className="mb-chip net">Net: {fmtMoney(totals.net)}</span>
+            </div>
+          </div>
         </div>
 
-        <div className="hms-box">
-          <div className="hms-box-title">Totals</div>
-          <div className="hms-grid hms-grid-4" style={{ marginTop: 4 }}>
-            <div className="hms-field-wrap">
-              <label>Gross</label>
-              <input className="hms-field" readOnly value={fmtMoney(totals.gross)} />
+        {cfg.party === 'patient' && (
+          <div className="mb-pay">
+            <h3>PAYMENT MODE</h3>
+            <div className="mb-table-wrap">
+              <table className="mb-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Amount</th>
+                    <th>Document</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payModes.rows.map((mode) => (
+                    <tr key={mode.id}>
+                      <td>{mode.name}</td>
+                      <td>
+                        <EditableNum
+                          value={payAmounts[mode.id] || 0}
+                          onCommit={(value) => {
+                            setPaymentsDirty(true)
+                            setPayAmounts((prev) => ({ ...prev, [mode.id]: value }))
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          value={payDocs[mode.id] || ''}
+                          placeholder="Cheque / UPI"
+                          onChange={(e) => {
+                            setPaymentsDirty(true)
+                            setPayDocs((prev) => ({ ...prev, [mode.id]: e.target.value }))
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                  {!payModes.rows.length && (
+                    <tr>
+                      <td className="mb-empty" colSpan={3}>No payment modes</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
-            {cfg.party !== 'ward' && (
-              <div className="hms-field-wrap">
-                <label>Bill Discount</label>
-                <input className="hms-field" type="number" min={0} step="0.01" value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} />
+            <div className="mb-summary">
+              <div className="mb-summary-cap">Net sales amount</div>
+              <div className="mb-summary-val">{fmtMoney(totals.net)}</div>
+            </div>
+            <div className="mb-summary brand">
+              <div className="mb-summary-cap">Paid</div>
+              <div className="mb-summary-val">
+                {fmtMoney(payModes.rows.reduce((sum, mode) => sum + (payAmounts[mode.id] || 0), 0))}
               </div>
-            )}
-            {cfg.party !== 'ward' && (
-              <div className="hms-field-wrap">
-                <label>Round Off</label>
-                <input className="hms-field" readOnly value={fmtMoney(totals.roundOff)} />
-              </div>
-            )}
-            <div className="hms-field-wrap">
-              <label>{isReturn ? 'Return Amount' : 'Net Amount'}</label>
-              <input className="hms-field" readOnly style={{ fontWeight: 700 }} value={fmtMoney(totals.net)} />
+            </div>
+            <div className="mb-balance">
+              Balance: {fmtMoney(totals.net - payModes.rows.reduce((sum, mode) => sum + (payAmounts[mode.id] || 0), 0))}
             </div>
           </div>
-          <div className="hms-actions">
-            <button className="hms-btn hms-btn-primary" type="submit" disabled={busy}>
-              {busy ? '…' : cfg.saveLabel}
-            </button>
-            <button className="hms-btn" type="button" onClick={() => { reset(); setError(null); setSaved(null) }}>
-              Clear
-            </button>
-          </div>
-        </div>
-      </form>
+        )}
+      </div>
     </div>
   )
 }

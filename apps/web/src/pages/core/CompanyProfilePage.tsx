@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { api } from '../../api/client'
+import { publishProfileName } from '../../lib/profileName'
 import { useAuth } from '../../auth/AuthContext'
 
 type Company = {
@@ -25,6 +26,7 @@ export function CompanyProfilePage() {
     e.preventDefault()
     const saved = await api.put<Company>('/company-profile', form)
     setForm(saved)
+    publishProfileName(saved.name)
     setMsg('Saved')
   }
 

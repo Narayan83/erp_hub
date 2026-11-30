@@ -954,6 +954,32 @@ export function BillTemplateDesignerPage() {
     syncCanvas(format)
   }
 
+  const addSubTotal = () => {
+    if (!layoutRef.current) return
+    remember()
+    const totals = bandsOf(format).totals
+    let field = totals.find((f) => f.id === 'sub_total')
+    if (!field) {
+      field = {
+        id: 'sub_total',
+        band: 'totals',
+        visible: true,
+        label: 'Sub total',
+        align: 'right',
+        font_family: 'Times New Roman',
+        font_size_pt: 11,
+        font_bold: true,
+      }
+      totals.push(field)
+    } else {
+      field.visible = true
+      if (!String(field.label || '').trim()) field.label = 'Sub total'
+    }
+    setBand('totals')
+    setSel({ kind: 'field', band: 'totals', id: 'sub_total' })
+    syncCanvas(format)
+  }
+
   const removeCaption = () => {
     if (!selField || selRow < 0) return
     const id = String(selField.id || '')
@@ -1584,6 +1610,26 @@ export function BillTemplateDesignerPage() {
             <button type="button" className="bd-btn" onClick={addCaption} disabled={!layout}>
               Add caption
             </button>
+            <button
+              type="button"
+              className="bd-btn"
+              onClick={addSubTotal}
+              disabled={!layout}
+              title="Add a Sub total line. It prints the bill total before discount."
+            >
+              Add sub total
+            </button>
+            {band === 'columns' ? (
+              <button
+                type="button"
+                className={`bd-btn ${detailBoxes ? 'primary' : ''}`}
+                disabled={!layout}
+                title="Draw a border around every detail cell. Click a detail row on the page to select that column first."
+                onClick={() => setMeta({ detail_boxes: !detailBoxes })}
+              >
+                {detailBoxes ? 'Detail border on' : 'Add border'}
+              </button>
+            ) : null}
             <button type="button" className="bd-btn" onClick={removeCaption} disabled={selRow < 0}>
               Remove caption
             </button>

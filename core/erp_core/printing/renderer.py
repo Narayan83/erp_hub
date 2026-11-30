@@ -20,6 +20,20 @@ def _esc(value: Any) -> str:
     return html.escape("" if value is None else str(value))
 
 
+_ALWAYS_TOTALS = {"net_amount", "receipt_amount", "sub_total"}
+
+
+def _sub_total_text(context: dict[str, Any]) -> str:
+    """Line total before discount. Bills already send this as gross amount."""
+    explicit = context.get("sub_total")
+    if explicit not in (None, ""):
+        return str(explicit)
+    gross = context.get("gross_amount")
+    if gross not in (None, ""):
+        return str(gross)
+    return ""
+
+
 def _field_text(field: dict[str, Any], context: dict[str, Any], line: dict[str, Any] | None = None) -> str:
     fid = str(field.get("id") or "")
     if fid.startswith("copy_"):
@@ -59,6 +73,8 @@ def _field_text(field: dict[str, Any], context: dict[str, Any], line: dict[str, 
         return f"{context.get('ward_name') or '—'} / {context.get('bed_no') or '—'}"
     if fid == "receipt_amount":
         return str(context.get("receipt_amount") or context.get("amount") or "")
+    if fid == "sub_total":
+        return _sub_total_text(context)
     value = context.get(fid)
     if value is None or value == "":
         return ""
@@ -254,7 +270,7 @@ def _totals_html(fields: list[dict[str, Any]], context: dict[str, Any]) -> str:
             continue
         value = _field_text(field, context)
         if not str(value).strip() or value in {"0.00", "0"}:
-            if field["id"] not in {"net_amount", "receipt_amount"}:
+            if field["id"] not in _ALWAYS_TOTALS:
                 continue
         style = f"text-align:right;padding:1px 8px;{_font_css(field, fallback='11pt')}"
         rows.append(
@@ -305,7 +321,7 @@ def _placed_body(field: dict[str, Any], context: dict[str, Any], band: str) -> s
             context.get("hide_advance_on_bill") or not str(text).strip() or text in {"0.00", "0"}
         ):
             return ""
-        if field["id"] not in {"net_amount", "receipt_amount"} and (
+        if field["id"] not in _ALWAYS_TOTALS and (
             not str(text).strip() or text in {"0.00", "0"}
         ):
             return ""
@@ -708,9 +724,9 @@ def _free_sheet_boxes(
                         y=y,
                         width=width,
                         height=height,
-                            text=str(field.get("label") or ""),
+                        text=str(field.get("label") or ""),
                         band=band,
-                        border=detail_boxes,
+                        border=True,
                     )
                 )
                 for index, line in enumerate(lines):
@@ -730,7 +746,9 @@ def _free_sheet_boxes(
                 continue
             text = _placed_body(field, context, band)
             if not str(text).strip():
-                continue
+                if band == "totals":
+                    continue
+                text = str(field.get("label") or "")
             boxes.append(
                 _box(
                     field,
@@ -740,8 +758,115 @@ def _free_sheet_boxes(
                     height=height,
                     text=str(text),
                     band=band,
+                    border=True,
                 )
             )
+    if not boxes:
+        return None
+    boxes = _fit_detail_boxes(boxes, paper_h, bottom, enabled=fit_detail)
+    if trim and not fit_detail:
+        paper_h = max(40.0, max(box["y"] + box["h"] for box in boxes) + bottom)
+    return {
+        "w": paper_w,
+        "h": paper_h,
+        "border": border,
+        "margin": [top, right, bottom, left],
+        "boxes": boxes,
+    }
+
+
+def _stacked_sheet_boxes(
+    bands: dict[str, list[dict[str, Any]]],
+    context: dict[str, Any],
+    *,
+    paper_w: float,
+    paper_h: float,
+    top: float,
+    right: float,
+    bottom: float,
+    left: float,
+    border: bool,
+    trim: bool,
+    fit_detail: bool = False,
+    detail_boxes: bool = True,
+) -> dict[str, Any] | None:
+    """Pack each row under the previous one, the same way the designer canvas does.
+
+    Stored Y is only used to tell which fields share a row. The canvas does not
+    print that Y — a saved 0, 3, 6 sequence would otherwise crush the bill into
+    the top-left of the page.
+    """
+    content_w = max(12.0, paper_w - left - right)
+    fitted = _fit_placed_bands(bands, content_w)
+    boxes: list[dict[str, Any]] = []
+    lines = [line for line in (context.get("lines") or []) if isinstance(line, dict)]
+    y = top
+    for band in ("header", "meta", "columns", "totals", "footer"):
+        fields = [
+            field
+            for field in fitted.get(band) or []
+            if field.get("visible") and _mm(field, "x_mm", "xMm") is not None
+        ]
+        if not fields:
+            continue
+        if band == "columns":
+            height = max(_line_mm(field, band) for field in fields)
+            for field in fields:
+                x = left + (_mm(field, "x_mm", "xMm") or 0)
+                width = _mm(field, "width_mm", "widthMm") or 10
+                boxes.append(
+                    _box(
+                        field,
+                        x=x,
+                        y=y,
+                        width=width,
+                        height=height,
+                        text=str(field.get("label") or ""),
+                        band=band,
+                        border=True,
+                    )
+                )
+                for index, line in enumerate(lines):
+                    value = _field_text(field, context, line)
+                    boxes.append(
+                        _box(
+                            field,
+                            x=x,
+                            y=y + height * (index + 1),
+                            width=width,
+                            height=height,
+                            text="" if value is None else str(value),
+                            band=band,
+                            border=detail_boxes,
+                        )
+                    )
+            y += height * (1 + len(lines)) + 0.6
+            continue
+        for row in _rows_by_y(fields):
+            height = max(_line_mm(field, band) for field in row)
+            emitted = False
+            for field in row:
+                text = _placed_body(field, context, band)
+                if not str(text).strip():
+                    if band == "totals":
+                        continue
+                    text = str(field.get("label") or "")
+                emitted = True
+                boxes.append(
+                    _box(
+                        field,
+                        x=left + (_mm(field, "x_mm", "xMm") or 0),
+                        y=y,
+                        width=_mm(field, "width_mm", "widthMm") or 10,
+                        height=height,
+                        text=str(text),
+                        band=band,
+                        border=True,
+                    )
+                )
+            if emitted:
+                y += height
+        y += 0.4
     if not boxes:
         return None
     boxes = _fit_detail_boxes(boxes, paper_h, bottom, enabled=fit_detail)
@@ -772,12 +897,10 @@ def _sheet_boxes(
     fit_detail: bool = False,
     detail_boxes: bool = True,
 ) -> dict[str, Any] | None:
-    """Boxes in the same places as the template designer, one line each.
+    """Boxes in the same places as the template designer.
 
-    The designer canvas always works in absolute millimetres. Previously we
-    required *every* visible field to have x/y or we threw the sheet away and
-    fell back to the old stacked HTML — so print ignored the saved design.
-    Now any placed field is enough to paint the designer sheet.
+    Free placement keeps the dragged page position. Otherwise rows are packed
+    from the top, which is what the canvas draws.
     """
     placed = [
         field
@@ -787,8 +910,8 @@ def _sheet_boxes(
     ]
     if not placed and not free_place:
         return None
-    # Free-place and packed designs both keep the canvas coordinates.
-    return _free_sheet_boxes(
+    painter = _free_sheet_boxes if free_place else _stacked_sheet_boxes
+    return painter(
         bands,
         context,
         paper_w=paper_w,
@@ -830,7 +953,7 @@ def _sheet_box_style(box: dict[str, Any]) -> str:
         "line-height:1.15",
         "color:#000",
         "margin:0",
-        "padding:0",
+        "padding:0 0.6mm",
     ]
     shape = str(box.get("shape") or "")
     line = str(box.get("line") or "")
@@ -858,16 +981,27 @@ def _sheet_to_html(sheet: dict[str, Any]) -> str:
     """Paint designer boxes as real absolute HTML so print matches the template canvas."""
     width = float(sheet.get("w") or 210)
     height = float(sheet.get("h") or 297)
-    border = "border:1px solid #000;" if sheet.get("border") else ""
     bits: list[str] = []
     for box in sheet.get("boxes") or []:
         if not isinstance(box, dict):
             continue
         text = "" if box.get("line") or box.get("shape") else _esc(box.get("text") or "")
-        bits.append(f"<div class='hms-box' style='{_sheet_box_style(box)}'>{text}</div>")
+        bits.append(f"<div class='hms-box' style='{_sheet_box_style(box)}'>{text or '&nbsp;'}</div>")
+    # The designer draws Print border inside the margin. An edge border is clipped
+    # by the page and by most printers, so it never showed on the preview.
+    if sheet.get("border"):
+        margin = sheet.get("margin") or [0, 0, 0, 0]
+        top, right, bottom, left = (float(margin[i] if i < len(margin) else 0) for i in range(4))
+        inner_w = max(1.0, width - left - right)
+        inner_h = max(1.0, height - top - bottom)
+        bits.append(
+            "<div class='hms-page-border' style='position:absolute;"
+            f"left:{left:g}mm;top:{top:g}mm;width:{inner_w:g}mm;height:{inner_h:g}mm;"
+            "box-sizing:border-box;border:1px solid #000;pointer-events:none'></div>"
+        )
     return (
         f"<div class='hms-sheet' style='position:relative;width:{width:g}mm;height:{height:g}mm;"
-        f"{border}margin:0;padding:0;overflow:hidden;background:#fff'>"
+        "box-sizing:border-box;margin:0;padding:0;overflow:hidden;background:#fff'>"
         + "".join(bits)
         + "</div>"
     )
@@ -944,9 +1078,13 @@ def render_bill_html(context: dict[str, Any], layout: dict[str, Any], bill_forma
         "<!DOCTYPE html><html><head><meta charset='utf-8'/>"
         f"<title>{_esc(context.get('bill_title') or 'Bill')}</title>"
         f"<style>{page_css}"
-        "html,body{font-family:'Times New Roman',Times,serif;color:#000;margin:0;padding:0;}"
+        "html,body{font-family:'Times New Roman',Times,serif;color:#000;margin:0;padding:0;"
+        f"width:{width:g}mm;height:{height:g}mm;background:#fff;}}"
         "table{border-collapse:collapse;}"
-        ".hms-sheet,.hms-flow{color:#000;}</style></head>"
+        ".hms-sheet,.hms-flow{color:#000;}"
+        "@media print{html,body{width:"
+        f"{width:g}mm!important;height:{height:g}mm!important;}}"
+        "</style></head>"
         f"<body data-page-w='{width}' data-page-h='{height}' data-page-orientation='{orientation}' "
         f"data-page-format='{_esc(fmt)}' data-layout-source='designed' data-layout-mode='{layout_mode}'>"
         f"{body}</body></html>"

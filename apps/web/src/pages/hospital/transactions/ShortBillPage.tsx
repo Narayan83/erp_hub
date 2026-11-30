@@ -159,12 +159,19 @@ export function ShortBillPage({ menuCode, title }: Props) {
         amount: Number(amount) || 0,
         doctor_id: doctorId || null,
       }
-      const saved = billId
+      const updating = Boolean(billId)
+      const saved = updating
         ? await api.patch<Bill>(`/hospital/short-bills/${billId}`, body)
         : await api.post<Bill>('/hospital/short-bills', { ...body, short_bill_type_id: type.id })
-      setBillId(saved.id)
-      setBillNo(saved.bill_no)
-      setOk(`${billId ? 'Updated' : 'Saved'} bill ${saved.bill_no}`)
+      setOk(`${updating ? 'Updated' : 'Saved'} bill ${saved.bill_no} — form cleared for the next bill`)
+      newBill(type)
+      setHits([])
+      setQ('')
+      try {
+        await openHospitalReport(`/hospital/reports/short-bill/${saved.id}/html`)
+      } catch (printErr) {
+        setError(`Bill ${saved.bill_no} saved, but print preview could not open. ${errMsg(printErr)}`)
+      }
       await loadReport()
     } catch (err) {
       setError(errMsg(err))

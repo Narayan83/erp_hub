@@ -12,6 +12,14 @@
 .\scripts\build_contract_farming_web_exe.ps1
 
 
+Right-click the desktop → New → Shortcut.
+Location: http://192.168.1.55:8030
+"C:\Users\ADMIN\AppData\Local\Google\Chrome\Application\chrome.exe" http://192.168.1.55:8030
+
+
+Name it (for example Hospital ERP) → Finish.
+The server is already lis
+
 
 
 # ERP Platform

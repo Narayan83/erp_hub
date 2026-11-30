@@ -359,6 +359,40 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     return null
   }
 
+  const inside = (pos: PX, r: Rect) => pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h
+
+  /** Detail rows sit under the column headings and are not field boxes, so a click there used to miss. */
+  const hitDetail = (pos: PX): { band: BandId; field: Field; kind: 'move' } | null => {
+    const cols = (bands.columns || []).filter((f) => f.visible && f.x_mm !== null && f.x_mm !== undefined)
+    if (!cols.length || !lines.length) return null
+    const ordered = [...cols].sort((a, b) => num(a.x_mm) - num(b.x_mm))
+    const boxes = ordered
+      .map((f) => pl.placed[keyOf('columns', String(f.id || ''))])
+      .filter((box): box is Box => !!box)
+    if (!boxes.length) return null
+    if (free) {
+      for (let index = 0; index < lines.length; index++) {
+        for (const f of ordered) {
+          const b = pl.placed[keyOf('columns', String(f.id || ''))]
+          if (!b) continue
+          const rect = fieldRect([b[0], b[1] + b[3] * (index + 1), b[2], b[3]])
+          if (inside(pos, rect)) return { band: 'columns', field: f, kind: 'move' }
+        }
+      }
+      return null
+    }
+    const headerBottom = Math.max(...boxes.map((b) => b[1] + b[3]))
+    const rowH = Math.max(...boxes.map((b) => b[3]))
+    for (let index = 0; index < lines.length; index++) {
+      const y = headerBottom + index * rowH
+      for (const f of ordered) {
+        const rect = fieldRect([mL + num(f.x_mm), y, num(f.width_mm, 10), rowH])
+        if (inside(pos, rect)) return { band: 'columns', field: f, kind: 'move' }
+      }
+    }
+    return null
+  }
+
   const marginRectPx = (): Rect => ({
     x: px(mL),
     y: px(mT),
@@ -507,7 +541,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       sheetRef.current?.setPointerCapture(e.pointerId)
       return
     }
-    const hit = hitField(pos)
+    const hit = hitField(pos) || hitDetail(pos)
     const sh = (() => {
       const idx = hitShape(pos)
       if (idx === null) return null
@@ -591,7 +625,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
         const h = hitHandle(shapes[idx], pos)
         return setCursor(h ? cursorForHandle(h) : 'move')
       }
-      const hit = selRef.current ? hitField(pos) : null
+      const hit = hitField(pos) || hitDetail(pos)
       if (hit?.kind === 'resize') return setCursor('nwse-resize')
       if (hit) return setCursor('move')
       return setCursor('')

@@ -107,25 +107,17 @@ def _active_lines(bill: Any) -> list[Any]:
     return [line for line in lines if getattr(line, "is_active", True)]
 
 
-def _line_name_sort_key(line: Any) -> tuple:
-    """Alphabetical service order used on the OPD/IPD entry screen."""
-    if isinstance(line, dict):
-        name = line.get("service_name") or line.get("name") or ""
-        code = line.get("service_code") or line.get("code") or ""
-        raw_order = line.get("sort_order")
-    else:
-        name = getattr(line, "service_name", "") or ""
-        code = getattr(line, "service_code", "") or ""
-        raw_order = getattr(line, "sort_order", 0)
+def _entry_order_key(line: Any) -> int:
+    """Keep the order the services were added, stored as sort_order."""
+    raw = line.get("sort_order") if isinstance(line, dict) else getattr(line, "sort_order", 0)
     try:
-        order = int(raw_order) if raw_order is not None else 0
+        return int(raw or 0)
     except (TypeError, ValueError):
-        order = 0
-    return (str(name).casefold(), str(code).casefold(), order)
+        return 0
 
 
-def _alphabetical_lines(bill: Any) -> list[Any]:
-    return sorted(_active_lines(bill), key=_line_name_sort_key)
+def _ordered_lines(bill: Any) -> list[Any]:
+    return sorted(_active_lines(bill), key=_entry_order_key)
 
 
 def _line_rows(lines: list[Any]) -> list[dict[str, Any]]:
@@ -332,7 +324,7 @@ def build_opd_bill_context(bill: Any, *, hospital_name: str = HOSPITAL_NAME) -> 
         "adjust_advance": _fmt_money(_bill_field(bill, "adjust_advance", 0)),
         "gross_amount": _fmt_money(_bill_field(bill, "gross_amount", 0)),
         "net_amount": _fmt_money(_bill_field(bill, "net_amount", 0)),
-        "lines": _line_rows(_alphabetical_lines(bill)),
+        "lines": _line_rows(_ordered_lines(bill)),
         "remarks": _bill_field(bill, "remarks", ""),
     }
 
@@ -367,7 +359,7 @@ def build_ipd_bill_context(bill: Any, *, hospital_name: str = HOSPITAL_NAME) -> 
         "hide_advance_on_bill": bool(_bill_field(bill, "hide_advance_on_bill", False)),
         "gross_amount": _fmt_money(_bill_field(bill, "gross_amount", 0)),
         "net_amount": _fmt_money(_bill_field(bill, "net_amount", 0)),
-        "lines": _line_rows(_alphabetical_lines(bill)),
+        "lines": _line_rows(_ordered_lines(bill)),
         "remarks": _bill_field(bill, "remarks", ""),
     }
 
@@ -461,7 +453,7 @@ def build_pathology_bill_context(bill: Any, *, hospital_name: str = HOSPITAL_NAM
         "adjust_advance": _fmt_money(_bill_field(bill, "adjust_advance", 0)),
         "gross_amount": _fmt_money(_bill_field(bill, "gross_amount", 0)),
         "net_amount": _fmt_money(_bill_field(bill, "net_amount", 0)),
-        "lines": _pathology_line_rows(_active_lines(bill)),
+        "lines": _pathology_line_rows(_ordered_lines(bill)),
         "remarks": _bill_field(bill, "remarks", ""),
     }
 

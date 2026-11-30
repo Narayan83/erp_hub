@@ -60,6 +60,7 @@ export function PatientLookup({ disabled, onSelect }: Props) {
           value={patientNo}
           disabled={disabled}
           onChange={(e) => setPatientNo(e.target.value)}
+          onBlur={() => void find()}
           placeholder="Enter patient no / search"
         />
       </div>

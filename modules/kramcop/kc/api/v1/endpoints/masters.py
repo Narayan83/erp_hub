@@ -248,6 +248,7 @@ async def get_company(session: AsyncSession = Depends(get_db), _user: User = Dep
 async def _sync_platform_company(session: AsyncSession, row: Company) -> None:
     """Keep the shared company profile in step with the society letterhead."""
     from erp_core.models.masters import CompanyProfile
+    from erp_core.services.org_name import store_settings_name
 
     profile = (
         await session.execute(select(CompanyProfile).where(CompanyProfile.code == "MAIN"))
@@ -255,7 +256,7 @@ async def _sync_platform_company(session: AsyncSession, row: Company) -> None:
     if profile is None:
         return
     if row.name_en:
-        profile.name = row.name_en
+        store_settings_name(profile, row.name_en)
     profile.address_line1 = row.address_en or profile.address_line1
     profile.city = row.village or row.district or profile.city
     profile.state = row.state or profile.state

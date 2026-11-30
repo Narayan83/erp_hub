@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { listAll } from './billing/paged'
 import { HospitalPrintPreview, opdBillPrintJob, type HospitalPrintJob } from './billing/HospitalPrintPreview'
@@ -23,7 +23,7 @@ import './billing/hospital-bill.css'
 
 type Props = { mode?: 'create' | 'modify'; initialBillId?: string }
 
-type CatalogRow = CatalogService & { qty: number; checked: boolean }
+type CatalogRow = CatalogService & { qty: number; checked: boolean; pick: number }
 type PayAmount = Record<string, { amount: string; document_no: string }>
 
 const HOLD_KEY = 'hms_opd_bill_hold'
@@ -62,6 +62,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   const [status, setStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const cashFollow = useRef(true)
 
   const scheduled = visitCategory === 'appointment' || visitCategory === 'online_booking'
   const gross = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.rate, 0), [lines])
@@ -71,6 +72,17 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     [payAmounts],
   )
   const balance = Number((net - paid).toFixed(2))
+
+  useEffect(() => {
+    if (!cashFollow.current || !payModes.length) return
+    const cash = payModes.find((m) => m.is_cash || m.code === 'CASH') || payModes[0]
+    setPayAmounts((prev) => {
+      const next: PayAmount = {}
+      for (const m of payModes) next[m.id] = { amount: '', document_no: prev[m.id]?.document_no || '' }
+      next[cash.id] = { amount: net > 0 ? net.toFixed(2) : '', document_no: next[cash.id]?.document_no || '' }
+      return next
+    })
+  }, [net, payModes])
 
   useEffect(() => {
     void (async () => {
@@ -93,7 +105,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
       for (const m of pms || []) initPay[m.id] = { amount: '', document_no: '' }
       setPayAmounts(initPay)
       setCatalogRows(
-        (services || []).map((s) => ({ ...s, qty: 1, checked: false, rate: money(s.rate) })),
+        (services || []).map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })),
       )
     })().catch((e) => setError(String(e)))
   }, [])
@@ -114,7 +126,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
             s.code.toLowerCase().includes(q) ||
             (s.group_name || '').toLowerCase().includes(q),
         )
-        .map((s) => ({ ...s, qty: 1, checked: false, rate: money(s.rate) })),
+        .map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })),
     )
   }, [catalogAll, catalogSearch, categoryId])
 
@@ -166,6 +178,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   }
 
   function applyBill(bill: OpdBillDetail) {
+    cashFollow.current = false
     setBillId(bill.id)
     setBillNo(bill.bill_no)
     setTokenNo(bill.token_number != null ? String(bill.token_number) : '')
@@ -210,8 +223,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
 
   function addSelected() {
     const next = [...lines]
-    for (const row of catalogRows) {
-      if (!row.checked) continue
+    const picked = catalogRows.filter((row) => row.checked).sort((a, b) => (a.pick || 0) - (b.pick || 0))
+    for (const row of picked) {
       const existing = next.find((l) => l.service_id === row.id)
       if (existing) existing.quantity += row.qty || 1
       else {
@@ -236,6 +249,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   }
 
   function fillBalance() {
+    cashFollow.current = true
     const cash = payModes.find((m) => m.is_cash || m.code === 'CASH') || payModes[0]
     if (!cash) return
     setPayAmounts((prev) => {
@@ -247,6 +261,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   }
 
   function clearPayments() {
+    cashFollow.current = false
     setPayAmounts((prev) => {
       const next: PayAmount = {}
       for (const id of Object.keys(prev)) next[id] = { amount: '', document_no: '' }
@@ -256,6 +271,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
 
   function clearForm() {
     if (modify) return
+    cashFollow.current = true
     setBillId(null)
     setBillNo('')
     setTokenNo('')
@@ -267,6 +283,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     setAdjustAdvance(0)
     setLines([])
     clearPayments()
+    cashFollow.current = true
     setPatient(null)
     setPatientNo('')
     setDeposit(0)
@@ -302,6 +319,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     }
     try {
       const h = JSON.parse(raw)
+      cashFollow.current = false
       setPatient(h.patient)
       setPatientNo(h.patientNo || '')
       setBillDate(h.billDate || todayIso())
@@ -413,7 +431,12 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
                   value={patientNo}
                   readOnly={modify}
                   onChange={(e) => setPatientNo(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && void findPatient()}
+                  onBlur={() => void findPatient()}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    void findPatient()
+                  }}
                   placeholder="Patient No"
                 />
                 {!modify && (
@@ -570,12 +593,13 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
                         style={{ textAlign: 'right' }}
                         placeholder="0"
                         value={payAmounts[m.id]?.amount || ''}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          cashFollow.current = false
                           setPayAmounts((prev) => ({
                             ...prev,
                             [m.id]: { document_no: prev[m.id]?.document_no || '', amount: e.target.value },
                           }))
-                        }
+                        }}
                       />
                     </td>
                   </tr>
@@ -584,7 +608,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
             </table>
             <div className="hms-pay-foot">
               <span className="paid">Paid: {paid.toFixed(2)}</span>
-              <span className="bal">Balance: {balance.toFixed(2)}</span>
+              <span className="bal">Receivable: {balance.toFixed(2)}</span>
             </div>
           </div>
         </aside>
@@ -649,8 +673,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
                 <tr>
                   <th style={{ width: 34 }}>Add</th>
                   <th>Service</th>
-                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 80 }}>Rate</th>
+                  <th style={{ width: 50 }}>Qty</th>
                   <th style={{ width: 70 }}>Code</th>
                   <th style={{ width: 110 }}>Service Group</th>
                 </tr>
@@ -664,12 +688,29 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
                         checked={r.checked}
                         onChange={(e) =>
                           setCatalogRows((rows) =>
-                            rows.map((x, i) => (i === idx ? { ...x, checked: e.target.checked } : x)),
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, checked: e.target.checked, pick: e.target.checked ? Date.now() : 0 } : x,
+                            ),
                           )
                         }
                       />
                     </td>
                     <td>{r.name}</td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={r.rate}
+                        onChange={(e) =>
+                          setCatalogRows((rows) =>
+                            rows.map((x, i) =>
+                              i === idx ? { ...x, rate: Math.max(0, Number(e.target.value) || 0) } : x,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
                     <td>
                       <input
                         type="number"
@@ -684,7 +725,6 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
                         }
                       />
                     </td>
-                    <td>{money(r.rate).toFixed(2)}</td>
                     <td>{r.code}</td>
                     <td>{r.group_name}</td>
                   </tr>
