@@ -9,6 +9,7 @@ import { CashbookPage } from './pages/core/CashbookPage'
 import { PrintMasterPage } from './pages/core/PrintMasterPage'
 import { BillTemplateDesignerPage } from './pages/core/billDesigner/BillTemplateDesignerPage'
 import { PatientMasterPage } from './pages/hospital/PatientMasterPage'
+import { PatientListPage } from './pages/hospital/PatientListPage'
 import { OpdBillPage } from './pages/hospital/OpdBillPage'
 import { OpdBillReprintPage } from './pages/hospital/OpdBillReprintPage'
 import { DoctorMasterPage } from './pages/hospital/DoctorMasterPage'
@@ -103,7 +104,7 @@ const PAGES: Record<string, () => ReactNode> = {
 
   // Clinical / setup masters
   patient_master: () => <PatientMasterPage />,
-  patient_list: () => <PatientMasterPage />,
+  patient_list: () => <PatientListPage />,
   doctor_master: () => <DoctorMasterPage />,
   department_master: () => <DepartmentMasterPage />,
   patient_service_creation: () => <PatientServiceMasterPage />,

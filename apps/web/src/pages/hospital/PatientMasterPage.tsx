@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
+import { rememberCreatedPatient } from './shared/rememberedPatient'
 import './billing/hms-master.css'
 
 type Mode = 'Create' | 'Modify' | 'Delete'
@@ -238,6 +239,15 @@ export function PatientMasterPage() {
     try {
       if (mode === 'Create') {
         const created = await api.post<Patient>('/hospital/patients', payload)
+        rememberCreatedPatient({
+          id: created.id,
+          patient_no: created.patient_no,
+          full_name: created.full_name,
+          mobile: created.mobile,
+          first_name: created.first_name,
+          middle_name: created.middle_name,
+          last_name: created.last_name,
+        })
         setOk(`Saved — Patient No ${created.patient_no}`)
         setForm({ ...EMPTY })
         setPatientNo('')
@@ -568,52 +578,6 @@ export function PatientMasterPage() {
           </div>
         </div>
       </form>
-
-      <div className="hms-table-wrap" style={{ marginTop: 4 }}>
-        <table className="hms-table">
-          <thead>
-            <tr>
-              <th>Patient No</th>
-              <th>Name</th>
-              <th>Sex</th>
-              <th>Age</th>
-              <th>Mobile</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!listLoaded ? (
-              <tr>
-                <td colSpan={5} style={{ color: 'var(--hms-muted)' }}>
-                  Click Load (below the form) to fetch patients — 20 per page.
-                </td>
-              </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={5} style={{ color: 'var(--hms-muted)' }}>
-                  No patients found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={r.id === selectedId ? 'active' : ''}
-                  onClick={() => {
-                    setSelectedId(r.id)
-                    if (mode === 'Create') setMode('Modify')
-                  }}
-                >
-                  <td>{r.patient_no}</td>
-                  <td>{r.full_name}</td>
-                  <td>{r.gender}</td>
-                  <td>{r.age}</td>
-                  <td>{r.mobile}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
     </div>
   )
 }

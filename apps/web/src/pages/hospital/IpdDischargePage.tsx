@@ -5,6 +5,7 @@ import { listAll } from './billing/paged'
 import { openHospitalReport } from './billing/report'
 import { ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
+import { readRememberedPatient } from './shared/rememberedPatient'
 import {
   Admission,
   BillLine,
@@ -143,8 +144,17 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     }
   }
 
-  async function findPatient() {
-    const q = patientNo.trim()
+  useEffect(() => {
+    if (editing || admissionFromQuery) return
+    const remembered = readRememberedPatient()
+    if (!remembered) return
+    void findPatient(remembered.patient_no)
+    // Fill once when a new discharge bill opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function findPatient(query?: string) {
+    const q = (query ?? patientNo).trim()
     if (!q) return
     const exact = await api.get<Page<Patient>>('/hospital/patients/search', {
       patient_no: q,

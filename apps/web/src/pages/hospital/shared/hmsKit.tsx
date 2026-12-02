@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import { errMsg, unwrapList } from './hmsShared'
@@ -125,10 +125,14 @@ export function PatientFind({
   selected?: FoundPatient | null
   label?: string
 }) {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(selected?.patient_no || '')
   const [hits, setHits] = useState<FoundPatient[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (selected?.patient_no) setQ(selected.patient_no)
+  }, [selected?.id, selected?.patient_no])
 
   async function find() {
     const term = q.trim()

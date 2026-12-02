@@ -5,6 +5,7 @@ import { HospitalPrintPreview, opdBillPrintJob, type HospitalPrintJob } from './
 import { openHospitalReport } from './billing/report'
 import { ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
+import { readRememberedPatient } from './shared/rememberedPatient'
 import {
   BillLine,
   CatalogService,
@@ -129,6 +130,15 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
         .map((s) => ({ ...s, qty: 1, checked: false, pick: 0, rate: money(s.rate) })),
     )
   }, [catalogAll, catalogSearch, categoryId])
+
+  useEffect(() => {
+    if (modify || initialBillId) return
+    const remembered = readRememberedPatient()
+    if (!remembered) return
+    void selectPatient(remembered)
+    // Fill once when the new-bill screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function findPatient() {
     const q = patientNo.trim()

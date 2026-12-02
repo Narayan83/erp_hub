@@ -85,6 +85,10 @@ async def seed_initial_data(session: AsyncSession) -> None:
     labels = cfg.get("labels") or {}
     product = get_product_name()
     wanted = _wanted_menus(cfg, labels)
+    # Hospital Patient Master is the clinical screen. The shared party menu
+    # would otherwise show up beside it, also labeled "Patient Master".
+    if product == "hospital":
+        wanted.pop("party_master", None)
 
     code_to_id: dict[str, str] = {}
     existing_by_code: dict[str, Menu] = {}

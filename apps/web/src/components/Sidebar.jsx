@@ -85,15 +85,17 @@ function isGroup(node) {
 
 /* Turn the API menu tree ({ code, label, children }) into sidebar entries.
    A node with children is a collapsible group; a leaf links to /code. */
-function menusToEntries(nodes) {
-  return (nodes || []).map((node) => {
+function menusToEntries(nodes, hidden) {
+  return (nodes || [])
+    .filter((node) => !hidden.has(node.code))
+    .map((node) => {
     const children = node.children || [];
     if (children.length > 0) {
       return {
         type: "group",
         code: node.code,
         label: node.label,
-        children: menusToEntries(children),
+        children: menusToEntries(children, hidden),
       };
     }
     return {
@@ -183,7 +185,10 @@ export default function Sidebar({
   );
 
   const items = useMemo(() => {
-    const entries = menusToEntries(Array.isArray(menus) ? menus : [])
+    // Hospital already has Patient Master. The shared party screen is also
+    // labeled "Patient Master" and is only a party list.
+    const hidden = product === "hospital" ? new Set(["party_master"]) : new Set()
+    const entries = menusToEntries(Array.isArray(menus) ? menus : [], hidden)
     const source = product === "hospital" ? orderTopLevel(entries) : entries
     return prune(source, query);
   }, [menus, product, query]);

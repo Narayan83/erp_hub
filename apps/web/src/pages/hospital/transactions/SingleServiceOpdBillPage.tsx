@@ -3,6 +3,7 @@ import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import { openHospitalReport } from '../billing/report'
 import { Banner, Box, FieldWrap, FoundPatient, PatientFind } from '../shared/hmsKit'
+import { readRememberedPatient } from '../shared/rememberedPatient'
 import { errMsg, fmtMoney, todayIso, unwrapList } from '../shared/hmsShared'
 
 type Props = { menuCode: string; title?: string }
@@ -131,6 +132,11 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
         setDoctors(doctorRows)
         setModes(pm)
         resetForm(o, pm)
+        const remembered = readRememberedPatient()
+        if (remembered) {
+          setPatientName(remembered.full_name)
+          if (o.use_patient_id) setPatient(remembered)
+        }
       } catch (e) {
         setError(errMsg(e))
       }
