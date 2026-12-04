@@ -16,7 +16,7 @@ type Patient = {
 
 type Page = { items: Patient[]; total: number; page: number }
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 15
 
 export function PatientListPage() {
   const [rows, setRows] = useState<Patient[]>([])

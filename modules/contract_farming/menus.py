@@ -23,7 +23,7 @@ MENUS: list[tuple[str, str, str | None, int]] = [
     # Reports
     ("cf_report_summary", "Project Summary", "cf_reports", 1),
     ("cf_report_ledger", "Ledger Report", "cf_reports", 2),
-    ("cf_report_charts", "Charts", "cf_reports", 3),
+    ("cf_report_charts", "Financial Insights", "cf_reports", 3),
     # Users (shared core screen)
     ("user_addition_modification", "Users", "user_management", 1),
 ]

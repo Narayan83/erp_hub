@@ -164,9 +164,9 @@ export function CorePrintPreview({
     if (!pageInfo || fitted.current || kind !== 'page') return
     fitted.current = true
     const chromeW = 28
-    const chromeH = 150
-    const maxW = Math.max(420, window.innerWidth - 24)
-    const maxH = Math.max(360, window.innerHeight - 24)
+    const chromeH = 176
+    const maxW = Math.max(320, window.innerWidth - 16)
+    const maxH = Math.max(360, window.innerHeight - 16)
     const ratio = pageInfo.widthMm / Math.max(1, pageInfo.heightMm)
     let innerH = maxH - chromeH
     let innerW = innerH * ratio
@@ -174,12 +174,12 @@ export function CorePrintPreview({
       innerW = maxW - chromeW
       innerH = innerW / ratio
     }
-    const w = Math.round(innerW + chromeW)
-    const h = Math.round(innerH + chromeH)
+    const w = Math.min(maxW, Math.round(innerW + chromeW))
+    const h = Math.min(maxH, Math.round(innerH + chromeH))
     setBox({ w, h })
     setPos({
-      x: Math.max(8, Math.round((window.innerWidth - w) / 2)),
-      y: Math.max(8, Math.round((window.innerHeight - h) / 2)),
+      x: Math.max(8, Math.min(Math.round((window.innerWidth - w) / 2), window.innerWidth - w - 8)),
+      y: Math.max(8, Math.min(Math.round((window.innerHeight - h) / 2), window.innerHeight - h - 8)),
     })
   }, [pageInfo, kind])
 

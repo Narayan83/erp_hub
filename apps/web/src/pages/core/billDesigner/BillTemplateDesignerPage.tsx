@@ -76,7 +76,7 @@ const HELP_TEXT = [
   'Free placement lets you drag any field anywhere on the page (including column headings up and down). End page when data ends trims blank paper. Push totals to bottom makes the detail area fill the page. Fit small page keeps the essential fields for quarter-page stock.',
   'Click a ribbon section title (Document, Page, Size, …) to collapse or expand that section; the arrow next to the title collapses the whole ribbon. Printing uses this computer\'s print dialog. Bills keep the old layout until you save a design here.',
   'Page name and millimetres are under Size. Change the name, then press Enter or click the pencil to apply. Plus copies the current page with that name and size. Standard sizes (A4, A5, …) cannot be changed — use + to create a custom size.',
-  'Keyboard (click the sheet first): arrow keys move the selection (Shift = 5 mm), Ctrl+Z undo, Ctrl+C copy, Ctrl+V paste, Delete removes a selected shape. Ctrl+wheel zooms.',
+  'Keyboard (click the sheet first): arrow keys move the selection (Shift moves 5 mm). On a line or shape, Shift+arrow grows or shrinks it. Ctrl+Z undo, Ctrl+C copy, Ctrl+V paste, Delete removes a selected shape. Ctrl+wheel zooms.',
 ]
 
 type Notice = { kind: 'ok' | 'err' | 'info'; text: string }
@@ -874,6 +874,12 @@ export function BillTemplateDesignerPage() {
     syncCanvas(format)
   }
 
+  const onPrintBox = (f: Field, checked: boolean) => {
+    remember()
+    f.print_box = checked
+    syncCanvas(format)
+  }
+
   const onAlign = (f: Field, value: Align) => {
     remember()
     f.align = value
@@ -1465,6 +1471,17 @@ export function BillTemplateDesignerPage() {
             </>
           )}
           <span className="bd-mini">Rotation {num(selShape.rotate_deg)}°</span>
+          <label className="bd-mini" title="Leave this off to keep the line on the page but out of the print. The values still print.">
+            <input
+              type="checkbox"
+              checked={selShape.print !== false}
+              onChange={(e) => {
+                remember()
+                patchShape({ print: e.target.checked })
+              }}
+            />{' '}
+            Print line
+          </label>
           <button type="button" className="bd-btn" onClick={removeSelectedShape}>
             Remove
           </button>
@@ -1492,6 +1509,7 @@ export function BillTemplateDesignerPage() {
               <thead>
                 <tr>
                   <th style={{ width: 44 }}>Show</th>
+                  <th style={{ width: 40 }}>Box</th>
                   <th>Caption label</th>
                   <th style={{ width: 84 }}>Align</th>
                   {showWidthCol ? <th style={{ width: 62 }}>Width</th> : <th>Printed text</th>}
@@ -1510,6 +1528,15 @@ export function BillTemplateDesignerPage() {
                           checked={!!f.visible}
                           aria-label={`Show ${f.label || id}`}
                           onChange={(e) => onShow(f, e.target.checked)}
+                        />
+                      </td>
+                      <td className="c">
+                        <input
+                          type="checkbox"
+                          checked={f.print_box !== false}
+                          aria-label={`Print box for ${f.label || id}`}
+                          title="Print the box around this value. The value still prints when this is off."
+                          onChange={(e) => onPrintBox(f, e.target.checked)}
                         />
                       </td>
                       <td>
@@ -1558,7 +1585,7 @@ export function BillTemplateDesignerPage() {
                 })}
                 {!fields.length && (
                   <tr>
-                    <td colSpan={4} className="bd-empty">
+                    <td colSpan={5} className="bd-empty">
                       {loadingDoc ? 'Loading…' : 'No fields in this band. Use Add caption to insert text.'}
                     </td>
                   </tr>

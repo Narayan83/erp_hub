@@ -118,6 +118,18 @@ async def _print_config_or_none(session: AsyncSession, code: str):
         return None
 
 
+async def _codes_with_template(session: AsyncSession, *codes: str) -> set[str]:
+    """Document codes that already have a Print Master row."""
+    found: set[str] = set()
+    for code in codes:
+        code_u = (code or "").strip().upper()
+        if not code_u or code_u in found:
+            continue
+        if await _print_config_or_none(session, code_u) is not None:
+            found.add(code_u)
+    return found
+
+
 async def _saved_bill_layout(session: AsyncSession, code: str):
     """Return (layout, paper_format) when a designer layout has been saved."""
     cfg = await _print_config_or_none(session, code)
@@ -969,10 +981,16 @@ async def short_bill_receipt_html(
     report_service: ReportService = Depends(get_report_service),
 ):
     bill = await ShortBillService(session).get_bill(bill_id)
+    type_row = await ShortBillService(session).type_repo.get_by_id(bill.short_bill_type_id)
+    menu_code = type_row.menu_code if type_row else ""
+    from erp_core.printing.page_size_stamp import choose_print_template
+
+    saved = await _codes_with_template(session, menu_code, "SHORT_BILL")
+    layout_code = choose_print_template(saved, menu_code, "SHORT_BILL")
     html = await _render_designed_bill(
         session,
         report_service,
-        "SHORT_BILL",
+        layout_code,
         build_short_bill_receipt_context(bill),
         template_name="bill_receipt.html",
     )
@@ -1009,18 +1027,22 @@ async def single_service_opd_receipt_html(
     report_service: ReportService = Depends(get_report_service),
 ):
     bill = await SingleServiceOpdService(session).get_bill(bill_id)
-    layout_code = "SINGLE_SERVICE_OPD"
+    option = await SingleServiceOpdService(session).option_repo.get_by_id(bill.option_id)
+    menu_code = option.menu_code if option else ""
+    legacy_code = ""
     if bill.option_id:
         from modules.hospital.hms.reports.print_layouts import single_service_option_layout_code
 
         try:
-            option_code = single_service_option_layout_code(bill.option_id)
+            legacy_code = single_service_option_layout_code(bill.option_id)
         except ValueError:
-            option_code = ""
-        if option_code:
-            option_layout, _paper = await _saved_bill_layout(session, option_code)
-            if option_layout:
-                layout_code = option_code
+            legacy_code = ""
+    from erp_core.printing.page_size_stamp import choose_print_template
+
+    saved = await _codes_with_template(session, menu_code, legacy_code, "SINGLE_SERVICE_OPD")
+    # The designer saves Opd Billing as the menu code (SSO_OPD_BILLING), with the
+    # paper and orientation chosen there. Print preview and the printer use that row.
+    layout_code = choose_print_template(saved, menu_code, legacy_code, "SINGLE_SERVICE_OPD")
     html = await _render_designed_bill(
         session,
         report_service,

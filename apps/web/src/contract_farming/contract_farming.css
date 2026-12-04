@@ -339,3 +339,387 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.cf-root .cf-report-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-report-breadcrumb .btn {
+  padding: 4px 8px;
+}
+
+.cf-root .cf-report-drill {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--cf-brand);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cf-root .cf-report-drill:hover {
+  text-decoration: underline;
+}
+
+.cf-root .cf-report-drill:disabled {
+  cursor: wait;
+}
+
+.cf-root .cf-profit {
+  color: var(--cf-credit);
+}
+
+.cf-root .cf-loss {
+  color: var(--cf-danger);
+}
+
+.cf-root .cf-chart-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.cf-root .cf-chart-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 18px 20px;
+  border: 1px solid var(--cf-border);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fff, #f8faf7);
+  box-shadow: 0 5px 16px rgba(26, 46, 26, 0.045);
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-chart-stat > span {
+  color: var(--cf-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cf-root .cf-chart-stat strong {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-root .cf-chart-stat small {
+  color: var(--cf-muted);
+  font-size: 0.78rem;
+}
+
+.cf-root .cf-chart-stat-income {
+  border-top: 3px solid var(--cf-credit);
+}
+
+.cf-root .cf-chart-stat-expense {
+  border-top: 3px solid var(--cf-debit);
+}
+
+.cf-root .cf-chart-stat.is-profit strong {
+  color: var(--cf-credit);
+}
+
+.cf-root .cf-chart-stat.is-loss strong {
+  color: var(--cf-danger);
+}
+
+.cf-root .cf-financial-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cf-root .cf-financial-chart {
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 5px 16px rgba(26, 46, 26, 0.045);
+}
+
+.cf-root .cf-chart-title {
+  margin-bottom: 16px;
+}
+
+.cf-root .cf-chart-title h2 {
+  margin: 0;
+  color: var(--cf-ink);
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.cf-root .cf-chart-title p {
+  margin: 4px 0 0;
+  color: var(--cf-muted);
+  font-family: "DM Sans", sans-serif;
+  font-size: 0.8rem;
+}
+
+.cf-root .cf-chart-empty {
+  display: grid;
+  min-height: 160px;
+  margin: 0;
+  place-items: center;
+  color: var(--cf-muted);
+  font-family: "DM Sans", sans-serif;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.cf-root .cf-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 10px;
+  font-family: "DM Sans", sans-serif;
+  font-size: 0.78rem;
+}
+
+.cf-root .cf-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cf-root .cf-chart-legend i,
+.cf-root .cf-donut-legend i {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 50%;
+}
+
+.cf-root .cf-svg-chart {
+  width: 100%;
+  overflow: hidden;
+}
+
+.cf-root .cf-svg-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-chart-gridline {
+  stroke: #e7eee5;
+  stroke-width: 1;
+}
+
+.cf-root .cf-chart-axis {
+  fill: var(--cf-muted);
+  font-size: 10px;
+}
+
+.cf-root .cf-line-path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cf-root .cf-line-income .cf-line-path {
+  stroke: #2f6b3a;
+}
+
+.cf-root .cf-line-expense .cf-line-path {
+  stroke: #c46b37;
+}
+
+.cf-root .cf-line-income .cf-line-dot {
+  fill: #2f6b3a;
+}
+
+.cf-root .cf-line-expense .cf-line-dot {
+  fill: #c46b37;
+}
+
+.cf-root .cf-line-dot {
+  stroke: #fff !important;
+  stroke-width: 2;
+}
+
+.cf-root .cf-phase-bars,
+.cf-root .cf-partner-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-phase-bar-group {
+  display: grid;
+  gap: 7px;
+}
+
+.cf-root .cf-phase-name {
+  overflow: hidden;
+  color: var(--cf-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-root .cf-comparison-row {
+  display: grid;
+  grid-template-columns: 58px minmax(30px, 1fr) 88px;
+  gap: 8px;
+  align-items: center;
+  color: var(--cf-muted);
+  font-size: 0.72rem;
+}
+
+.cf-root .cf-comparison-row strong {
+  color: var(--cf-ink);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cf-root .cf-comparison-track,
+.cf-root .cf-partner-track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #edf2eb;
+}
+
+.cf-root .cf-comparison-track > div,
+.cf-root .cf-partner-track > div {
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+}
+
+.cf-root .cf-donut-layout {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.8fr) minmax(150px, 1.2fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.cf-root .cf-donut {
+  width: min(100%, 210px);
+  margin: 0 auto;
+}
+
+.cf-root .cf-donut svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-donut-track {
+  fill: none;
+  stroke: #edf2eb;
+  stroke-width: 18;
+}
+
+.cf-root .cf-donut-total {
+  fill: var(--cf-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cf-root .cf-donut-caption {
+  fill: var(--cf-muted);
+  font-size: 7px;
+}
+
+.cf-root .cf-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+  font-family: "DM Sans", sans-serif;
+}
+
+.cf-root .cf-donut-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.78rem;
+}
+
+.cf-root .cf-donut-legend span,
+.cf-root .cf-partner-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-root .cf-donut-legend strong {
+  color: var(--cf-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-root .cf-partner-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.cf-root .cf-partner-rank {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf3eb;
+  color: var(--cf-brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.cf-root .cf-partner-detail {
+  display: grid;
+  gap: 6px;
+}
+
+.cf-root .cf-partner-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.78rem;
+}
+
+.cf-root .cf-partner-label strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .cf-root .cf-chart-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .cf-root .cf-financial-chart-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cf-root .cf-donut-layout {
+    grid-template-columns: minmax(110px, 0.7fr) minmax(130px, 1.3fr);
+  }
+}

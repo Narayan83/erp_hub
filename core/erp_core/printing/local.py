@@ -734,6 +734,492 @@ def _chrome_path_arg(path: Path) -> str:
     return str(path.resolve()).replace("\\", "/")
 
 
+def _read_log(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _pdf_settled(path: Path) -> bool:
+    """True when a PDF is present and Chromium has finished writing it."""
+    import time
+
+    try:
+        if not path.is_file():
+            return False
+        size = path.stat().st_size
+        if size < 200:
+            return False
+        with path.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                return False
+    except OSError:
+        return False
+    time.sleep(0.25)
+    try:
+        return path.is_file() and path.stat().st_size == size
+    except OSError:
+        return False
+
+
+def _stop_browser(proc: subprocess.Popen) -> None:
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except OSError:
+        pass
+    if sys.platform != "win32":
+        return
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=_subprocess_flags(),
+            check=False,
+            timeout=8,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def _adopt_written_pdf(detail: str, pdf_path: Path) -> bool:
+    """Use a PDF Edge wrote somewhere other than the path we asked for."""
+    match = re.search(r"bytes written to file (.+)", detail or "", re.IGNORECASE)
+    candidates = []
+    if match:
+        candidates.append(Path(match.group(1).strip().strip('"')))
+    candidates.extend((pdf_path.parent / "output.pdf", Path.cwd() / "output.pdf"))
+    for src in candidates:
+        try:
+            if not src.is_file() or src.resolve() == pdf_path.resolve():
+                continue
+        except OSError:
+            continue
+        if not _pdf_settled(src):
+            continue
+        try:
+            pdf_path.write_bytes(src.read_bytes())
+        except OSError:
+            continue
+        if _pdf_settled(pdf_path):
+            return True
+    return False
+
+
+def _run_until_pdf(cmd: list[str], log_path: Path, pdf_path: Path, timeout: float = 45) -> tuple[int, str]:
+    """Run Chromium. Some Edge builds exit 0 before the PDF hits disk; wait for the file."""
+    import time
+
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    code = 1
+    proc: subprocess.Popen | None = None
+    try:
+        with log_path.open("wb") as log_file:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=_subprocess_flags(),
+            )
+            deadline = time.time() + timeout
+            exited_at: float | None = None
+            while time.time() < deadline:
+                if _pdf_settled(pdf_path):
+                    code = 0
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    break
+                state = proc.poll()
+                if state is not None:
+                    if exited_at is None:
+                        exited_at = time.time()
+                    if time.time() - exited_at > 2.5:
+                        code = int(state)
+                        break
+                time.sleep(0.12)
+            else:
+                code = 1
+    finally:
+        if proc is not None:
+            _stop_browser(proc)
+    detail = _read_log(log_path)
+    if not _pdf_settled(pdf_path) and _adopt_written_pdf(detail, pdf_path):
+        code = 0
+    if code == 1 and not detail:
+        detail = "timed out"
+    return code, detail
+
+
+def _browser_flags(*, sandbox: bool) -> list[str]:
+    flags = [
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-sync",
+        "--hide-scrollbars",
+        "--disable-features=Translate,BackForwardCache",
+    ]
+    if not sandbox:
+        flags.append("--no-sandbox")
+    return flags
+
+
+def _cli_print_cmd(
+    browser: str,
+    html_uri: str,
+    pdf_path: Path,
+    profile_dir: Path,
+    *,
+    headless: str,
+    slash: bool,
+    sandbox: bool,
+) -> list[str]:
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    pdf_arg = _chrome_path_arg(pdf_path) if slash else str(pdf_path.resolve())
+    profile_arg = _chrome_path_arg(profile_dir) if slash else str(profile_dir.resolve())
+    return [
+        browser,
+        headless,
+        *_browser_flags(sandbox=sandbox),
+        f"--user-data-dir={profile_arg}",
+        f"--print-to-pdf={pdf_arg}",
+        "--no-pdf-header-footer",
+        html_uri,
+    ]
+
+
+def _cdp_print_pdf(
+    browser: str,
+    html_uri: str,
+    pdf_path: Path,
+    profile_dir: Path,
+    *,
+    headless: bool,
+    sandbox: bool,
+) -> None:
+    """Print via the DevTools protocol when --print-to-pdf exits without a file."""
+    import base64
+    import json
+    import os
+    import socket
+    import struct
+    import time
+    import urllib.parse
+    import urllib.request
+
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+    log_path = pdf_path.with_name(f"{pdf_path.stem}-cdp.log")
+    cmd = [
+        browser,
+        "--headless=new" if headless else "--new-window",
+        *_browser_flags(sandbox=sandbox),
+        "--remote-allow-origins=*",
+        f"--remote-debugging-port={port}",
+        f"--user-data-dir={profile_dir.resolve()}",
+    ]
+    if not headless:
+        cmd.extend(["--window-position=-3200,-3200", "--window-size=900,700"])
+    cmd.append("about:blank")
+    proc: subprocess.Popen | None = None
+    sock: socket.socket | None = None
+    try:
+        with log_path.open("wb") as log_file:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=_subprocess_flags(),
+            )
+        deadline = time.time() + 15
+        ws_url = ""
+        last_error = ""
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError(_read_log(log_path)[:180] or f"browser exited {proc.returncode}")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=0.4) as resp:
+                    rows = json.loads(resp.read().decode("utf-8", errors="replace"))
+                pages = [
+                    row for row in rows if row.get("type") == "page" and row.get("webSocketDebuggerUrl")
+                ]
+                if pages:
+                    ws_url = str(pages[0]["webSocketDebuggerUrl"])
+                    break
+            except Exception as exc:
+                last_error = str(exc)
+            time.sleep(0.12)
+        if not ws_url:
+            raise RuntimeError((last_error or "devtools port did not open")[:180])
+
+        parsed = urllib.parse.urlparse(ws_url)
+        sock = socket.create_connection((parsed.hostname, parsed.port), timeout=10)
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        host = f"{parsed.hostname}:{parsed.port}"
+        request = (
+            f"GET {parsed.path} HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            f"Origin: http://127.0.0.1:{port}\r\n\r\n"
+        )
+        sock.sendall(request.encode("ascii"))
+        handshake = b""
+        while b"\r\n\r\n" not in handshake:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("browser closed the debugger connection")
+            handshake += chunk
+        header, _, pending = handshake.partition(b"\r\n\r\n")
+        if b" 101 " not in header.split(b"\r\n", 1)[0]:
+            raise RuntimeError("devtools rejected the connection")
+
+        def send_frame(data: bytes, opcode: int = 1) -> None:
+            frame = bytearray([0x80 | opcode])
+            length = len(data)
+            if length < 126:
+                frame.append(0x80 | length)
+            elif length < 65536:
+                frame.append(0x80 | 126)
+                frame.extend(struct.pack("!H", length))
+            else:
+                frame.append(0x80 | 127)
+                frame.extend(struct.pack("!Q", length))
+            mask = os.urandom(4)
+            frame.extend(mask)
+            frame.extend(bytes(byte ^ mask[index % 4] for index, byte in enumerate(data)))
+            sock.sendall(frame)
+
+        def recv_exact(count: int) -> bytes:
+            nonlocal pending
+            buf = b""
+            while len(buf) < count:
+                if pending:
+                    take = pending[: count - len(buf)]
+                    pending = pending[len(take) :]
+                    buf += take
+                    continue
+                chunk = sock.recv(count - len(buf))
+                if not chunk:
+                    raise RuntimeError("browser closed the debugger connection")
+                buf += chunk
+            return buf
+
+        def recv_text() -> str:
+            parts: list[bytes] = []
+            while True:
+                header = recv_exact(2)
+                opcode = header[0] & 0x0F
+                masked = bool(header[1] & 0x80)
+                length = header[1] & 0x7F
+                if length == 126:
+                    length = struct.unpack("!H", recv_exact(2))[0]
+                elif length == 127:
+                    length = struct.unpack("!Q", recv_exact(8))[0]
+                if length > 64_000_000:
+                    raise RuntimeError("devtools response was too large")
+                mask = recv_exact(4) if masked else b""
+                data = recv_exact(length)
+                if masked:
+                    data = bytes(byte ^ mask[index % 4] for index, byte in enumerate(data))
+                if opcode == 9:
+                    send_frame(data, 0xA)
+                    continue
+                if opcode == 8:
+                    raise RuntimeError("browser closed the debugger connection")
+                if opcode in (0, 1, 2):
+                    parts.append(data)
+                if header[0] & 0x80:
+                    break
+            return b"".join(parts).decode("utf-8", errors="replace")
+
+        msg_id = 0
+
+        def call(method: str, params: dict | None = None, wait_event: str | None = None, timeout: float = 20) -> dict:
+            nonlocal msg_id
+            msg_id += 1
+            current = msg_id
+            payload: dict = {"id": current, "method": method}
+            if params:
+                payload["params"] = params
+            send_frame(json.dumps(payload).encode("utf-8"))
+            end = time.time() + timeout
+            response = None
+            saw_event = wait_event is None
+            while time.time() < end:
+                sock.settimeout(max(0.1, end - time.time()))
+                try:
+                    message = json.loads(recv_text())
+                except TimeoutError:
+                    continue
+                except socket.timeout:
+                    continue
+                if message.get("id") == current:
+                    if message.get("error"):
+                        err = message["error"]
+                        text = err.get("message") if isinstance(err, dict) else str(err)
+                        raise RuntimeError(text or f"{method} failed")
+                    response = message
+                    if saw_event:
+                        return message
+                elif wait_event and message.get("method") == wait_event:
+                    saw_event = True
+                    if response is not None:
+                        return response
+            if response is not None and wait_event:
+                return response
+            raise TimeoutError(f"{method} timed out")
+
+        call("Page.enable")
+        try:
+            call("Page.navigate", {"url": html_uri}, wait_event="Page.loadEventFired", timeout=20)
+        except TimeoutError:
+            pass
+        call("Emulation.setEmulatedMedia", {"media": "print"})
+        result = call(
+            "Page.printToPDF",
+            {
+                "printBackground": True,
+                "preferCSSPageSize": True,
+                "displayHeaderFooter": False,
+                "marginTop": 0,
+                "marginBottom": 0,
+                "marginLeft": 0,
+                "marginRight": 0,
+            },
+            timeout=40,
+        )
+        encoded = ((result.get("result") or {}).get("data")) or ""
+        raw = base64.b64decode(encoded) if encoded else b""
+        if not raw.startswith(b"%PDF") or len(raw) < 200:
+            raise RuntimeError("devtools returned an empty PDF")
+        pdf_path.write_bytes(raw)
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if proc is not None:
+            _stop_browser(proc)
+
+
+def _chromium_write_pdf(
+    browser: str,
+    html_path: Path,
+    pdf_path: Path,
+    profile_dir: Path,
+    *,
+    failure_prefix: str,
+) -> None:
+    """Write pdf_path from a local HTML file. Raises RuntimeError when every attempt fails."""
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    html_uri = html_path.resolve().as_uri()
+    log_path = pdf_path.with_suffix(".log")
+    errors: list[str] = []
+
+    def attempt_cli(label: str, cmd: list[str]) -> bool:
+        if pdf_path.exists():
+            try:
+                pdf_path.unlink()
+            except OSError:
+                pass
+        try:
+            code, detail = _run_until_pdf(cmd, log_path, pdf_path)
+        except Exception as exc:
+            errors.append(f"{label}: {exc}"[:180])
+            return False
+        if _pdf_settled(pdf_path):
+            return True
+        text = (detail or f"exit {code}").strip()
+        if code == 21:
+            text = "browser profile is locked (exit 21)"
+        errors.append(f"{label}: {text[:180]}")
+        return False
+
+    def attempt_cdp(label: str, *, headless: bool, sandbox: bool) -> bool:
+        if pdf_path.exists():
+            try:
+                pdf_path.unlink()
+            except OSError:
+                pass
+        try:
+            _cdp_print_pdf(
+                browser,
+                html_uri,
+                pdf_path,
+                profile_dir / label.replace("/", "-"),
+                headless=headless,
+                sandbox=sandbox,
+            )
+        except Exception as exc:
+            errors.append(f"{label}: {exc}"[:180])
+            return False
+        if _pdf_settled(pdf_path):
+            return True
+        errors.append(f"{label}: no pdf")
+        return False
+
+    # Forward-slash --print-to-pdf works on current Edge. A second launch uses the
+    # native path: some hospital PCs ignore C:/... and exit 0 without a file.
+    if attempt_cli(
+        "print-to-pdf/headless=new",
+        _cli_print_cmd(
+            browser, html_uri, pdf_path, profile_dir / "cli-slash", headless="--headless=new", slash=True, sandbox=True
+        ),
+    ):
+        return
+    silent = bool(errors) and errors[-1].endswith(": exit 0")
+    timed_out = bool(errors) and "timed out" in errors[-1]
+    if not silent and not timed_out and attempt_cli(
+        "print-to-pdf/headless",
+        _cli_print_cmd(
+            browser, html_uri, pdf_path, profile_dir / "cli-old", headless="--headless", slash=True, sandbox=True
+        ),
+    ):
+        return
+    if not timed_out and attempt_cli(
+        "print-to-pdf/native",
+        _cli_print_cmd(
+            browser, html_uri, pdf_path, profile_dir / "cli-native", headless="--headless=new", slash=False, sandbox=True
+        ),
+    ):
+        return
+    # --print-to-pdf can exit 0 and write nothing. DevTools print still works.
+    if attempt_cdp("devtools/headless", headless=True, sandbox=True):
+        return
+    if attempt_cli(
+        "print-to-pdf/no-sandbox",
+        _cli_print_cmd(
+            browser,
+            html_uri,
+            pdf_path,
+            profile_dir / "cli-nosandbox",
+            headless="--headless=new",
+            slash=False,
+            sandbox=False,
+        ),
+    ):
+        return
+    if attempt_cdp("devtools/no-sandbox", headless=True, sandbox=False):
+        return
+    if attempt_cdp("devtools/window", headless=False, sandbox=False):
+        return
+    raise RuntimeError(
+        failure_prefix + " | ".join(errors) + ". Ensure Microsoft Edge or Chrome is installed."
+    )
+
+
 def _pdf_to_png(pdf_path: Path, png_path: Path, *, scale: float = 2.0) -> None:
     """Rasterize the first PDF page to PNG (used after Chromium --print-to-pdf)."""
     import pypdfium2 as pdfium
@@ -762,100 +1248,34 @@ def _render_html_to_png(
     css_h: int,
     scale: int,
 ) -> None:
-    """Render HTML to PNG via Chromium --print-to-pdf (reliable on Windows) + pypdfium2.
+    """Render HTML to PNG via a Chromium PDF plus pypdfium2.
 
-    Direct --screenshot is skipped: some Edge/Chrome builds exit 0 without writing a PNG
-    (empty stderr), which produced \"Could not render bill for print\" on hospital PCs.
+    Direct --screenshot is skipped: some Edge/Chrome builds exit 0 without writing a PNG.
+    The same builds can exit 0 from --print-to-pdf without a file; DevTools print covers that.
     """
     _ = css_w, css_h  # kept for call-site compatibility
-    flags = _subprocess_flags()
     # Keep the Chromium profile away from the output files (same-folder locks cause Access Denied).
     profile_dir.mkdir(parents=True, exist_ok=True)
-    out_dir = png_path.parent
-    out_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = out_dir / "bill.pdf"
-    log_path = out_dir / "chromium.log"
-    for stale in (png_path, pdf_path, log_path):
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path = png_path.with_name("bill.pdf")
+    for stale in (png_path, pdf_path):
         if stale.exists():
             try:
                 stale.unlink()
             except OSError:
                 pass
-
-    html_uri = html_path.resolve().as_uri()
-    pdf_arg = _chrome_path_arg(pdf_path)
-    profile_arg = _chrome_path_arg(profile_dir)
-    attempts: list[tuple[str, list[str]]] = [
-        (
-            "print-to-pdf/headless=new",
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-extensions",
-                "--disable-background-networking",
-                f"--user-data-dir={profile_arg}",
-                f"--print-to-pdf={pdf_arg}",
-                "--no-pdf-header-footer",
-                html_uri,
-            ],
-        ),
-        (
-            "print-to-pdf/headless",
-            [
-                browser,
-                "--headless",
-                "--disable-gpu",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-extensions",
-                f"--user-data-dir={profile_arg}",
-                f"--print-to-pdf={pdf_arg}",
-                "--no-pdf-header-footer",
-                html_uri,
-            ],
-        ),
-    ]
-    errors: list[str] = []
     with _CHROME_LOCK:
-        for label, cmd in attempts:
-            with log_path.open("w", encoding="utf-8", errors="replace") as log_file:
-                result = subprocess.run(
-                    cmd,
-                    stdout=log_file,
-                    stderr=subprocess.STDOUT,
-                    timeout=60,
-                    check=False,
-                    creationflags=flags,
-                )
-            log_text = ""
-            try:
-                log_text = log_path.read_text(encoding="utf-8", errors="replace").strip()
-            except OSError:
-                pass
-            if pdf_path.is_file() and pdf_path.stat().st_size >= 200:
-                try:
-                    _pdf_to_png(pdf_path, png_path, scale=max(2.0, float(scale)))
-                    return
-                except Exception as exc:
-                    errors.append(f"{label}: pdf ok but rasterize failed — {exc}")
-            else:
-                detail = log_text or f"exit {result.returncode}"
-                if result.returncode == 21:
-                    detail = "browser profile is locked (exit 21)"
-                errors.append(f"{label}: {detail[:180]}")
-            if pdf_path.exists():
-                try:
-                    pdf_path.unlink()
-                except OSError:
-                    pass
-    raise RuntimeError(
-        "Could not render bill for print. "
-        + " | ".join(errors)
-        + ". Ensure Microsoft Edge or Chrome is installed."
-    )
+        _chromium_write_pdf(
+            browser,
+            html_path,
+            pdf_path,
+            profile_dir,
+            failure_prefix="Could not render bill for print. ",
+        )
+        try:
+            _pdf_to_png(pdf_path, png_path, scale=max(2.0, float(scale)))
+        except Exception as exc:
+            raise RuntimeError(f"Could not render bill for print. pdf ok but rasterize failed — {exc}") from exc
 
 
 def _prepare_print_html(html: str, width_mm: float, height_mm: float | None = None, landscape: bool = False) -> str:
@@ -875,16 +1295,16 @@ def _prepare_print_html(html: str, width_mm: float, height_mm: float | None = No
     if height_mm and height_mm > 0:
         height = f"{height_mm:.1f}".rstrip("0").rstrip(".")
         size_css = f"{width}mm {height}mm"
-        height_css = f"min-height:{height}mm!important;"
+        height_css = f"height:{height}mm!important;max-height:{height}mm!important;"
     else:
         size_css = f"{width}mm auto"
         height_css = ""
     pin = (
         f"<style id=\"erp-print-pin\">"
         f"html,body{{box-sizing:border-box!important;margin:0!important;padding:0!important;"
-        f"width:{width}mm!important;max-width:{width}mm!important;"
+        f"width:{width}mm!important;max-width:{width}mm!important;overflow:hidden!important;"
         f"{height_css}background:#fff;}}"
-        f"@page{{size:{size_css};}}"
+        f"@page{{size:{size_css};margin:0;}}"
         f"</style>"
     )
     match = re.search(r"</head>", text, re.IGNORECASE)
@@ -914,77 +1334,23 @@ def html_to_pdf_bytes(html: str) -> bytes:
     folder.mkdir(parents=True, exist_ok=True)
     html_path = folder / "bill.html"
     pdf_path = folder / "bill.pdf"
-    log_path = folder / "chromium.log"
     html_path.write_text(pinned, encoding="utf-8")
-    flags = _subprocess_flags()
     profile_dir = folder / "profile"
-    profile_dir.mkdir(parents=True, exist_ok=True)
-    html_uri = html_path.resolve().as_uri()
-    pdf_arg = _chrome_path_arg(pdf_path)
-    profile_arg = _chrome_path_arg(profile_dir)
-    attempts: list[tuple[str, list[str]]] = [
-        (
-            "print-to-pdf/headless=new",
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-extensions",
-                "--no-pdf-header-footer",
-                f"--user-data-dir={profile_arg}",
-                f"--print-to-pdf={pdf_arg}",
-                html_uri,
-            ],
-        ),
-        (
-            "print-to-pdf/headless",
-            [
-                browser,
-                "--headless",
-                "--disable-gpu",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-extensions",
-                "--no-pdf-header-footer",
-                f"--user-data-dir={profile_arg}",
-                f"--print-to-pdf={pdf_arg}",
-                html_uri,
-            ],
-        ),
-    ]
-    errors: list[str] = []
     try:
         with _CHROME_LOCK:
-            for label, cmd in attempts:
-                if pdf_path.exists():
-                    try:
-                        pdf_path.unlink()
-                    except OSError:
-                        pass
-                with log_path.open("w", encoding="utf-8", errors="replace") as log_file:
-                    result = subprocess.run(
-                        cmd,
-                        stdout=log_file,
-                        stderr=subprocess.STDOUT,
-                        timeout=60,
-                        check=False,
-                        creationflags=flags,
-                    )
-                if pdf_path.is_file() and pdf_path.stat().st_size >= 200:
-                    data = pdf_path.read_bytes()
-                    if data.startswith(b"%PDF"):
-                        return data
-                detail = ""
-                try:
-                    detail = log_path.read_text(encoding="utf-8", errors="replace").strip()
-                except OSError:
-                    detail = ""
-                errors.append(f"{label}: {detail[:180] or f'exit {result.returncode}'}")
+            _chromium_write_pdf(
+                browser,
+                html_path,
+                pdf_path,
+                profile_dir,
+                failure_prefix="Could not create the PDF. ",
+            )
+            data = pdf_path.read_bytes()
+        if not data.startswith(b"%PDF"):
+            raise RuntimeError("Could not create the PDF. Browser wrote a file that is not a PDF.")
+        return data
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    raise RuntimeError("Could not create the PDF. " + " | ".join(errors))
 
 
 def print_html_document(
@@ -1034,7 +1400,7 @@ def print_html_document(
     pinned = _prepare_print_html(html or "", print_w, print_h)
     html_path.write_text(pinned, encoding="utf-8")
     css_w, css_h = _screenshot_window_px(pinned, print_w, print_h)
-    scale = 2 if (is_barcode or is_thermal) else 1
+    scale = 2
     flags = _subprocess_flags()
     # Profile must not live beside bill.png/pdf — Chromium can lock that folder.
     profile_dir = Path(tempfile.gettempdir()) / f"erp-chrome-profile-{uuid.uuid4().hex}"

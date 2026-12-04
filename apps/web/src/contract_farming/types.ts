@@ -142,10 +142,21 @@ export type ReportSummary = {
   txn_count: number
 }
 
+export type ReportLedger = {
+  ledger_id: string
+  ledger_code: string
+  ledger_name: string
+  receipts: number | string
+  payments: number | string
+  balance: number | string
+  txn_count: number
+}
+
 export type ChartPoint = { label: string; value: number | string; series: string }
 export type Charts = {
   by_phase: ChartPoint[]
   by_work_type: ChartPoint[]
   by_partner: ChartPoint[]
   receipts_vs_payments: ChartPoint[]
+  monthly_trend: ChartPoint[]
 }

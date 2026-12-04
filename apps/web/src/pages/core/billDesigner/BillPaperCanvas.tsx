@@ -714,6 +714,34 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     force()
   }
 
+  /** Shift+arrow grows or shrinks the selected line or shape. Arrow alone still moves it. */
+  const resizeShape = (dw: number, dh: number) => {
+    const sel = selRef.current
+    if (!sel || sel.kind !== 'shape') return
+    const shape = shapes.find((s) => String(s.id || '') === sel.id)
+    if (!shape) return
+    editMarked.current = false
+    markEdit()
+    if ((shape.mode || 'fixed') === 'content') shape.mode = 'fixed'
+    const min = 2
+    if (shapeKind(shape) === 'line') {
+      const along = dw || dh
+      const next = r1(Math.max(min, num(shape.length_mm, 20) + along))
+      shape.length_mm = next
+      if (shape.axis === 'v') shape.height_mm = next
+      else shape.width_mm = next
+    } else {
+      const width = r1(Math.max(min, num(shape.width_mm, num(shape.length_mm, 20)) + dw))
+      const height = r1(Math.max(min, num(shape.height_mm, width) + dh))
+      shape.width_mm = width
+      shape.height_mm = height
+      shape.length_mm = width
+    }
+    editMarked.current = false
+    props.onGeometryChange()
+    force()
+  }
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const key = e.key
     const ctrl = e.ctrlKey || e.metaKey
@@ -734,11 +762,10 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     }
     if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
       e.preventDefault()
-      const step = e.shiftKey ? 5 : 1
-      nudge(
-        key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0,
-        key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0,
-      )
+      const dx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
+      const dy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0
+      if (e.shiftKey && selRef.current?.kind === 'shape') resizeShape(dx, dy)
+      else nudge(e.shiftKey ? dx * 5 : dx, e.shiftKey ? dy * 5 : dy)
       return
     }
     if (key !== 'Delete' && key !== 'Backspace') return
@@ -780,7 +807,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
           out.push(
             <div
               key={`d${index}-${f.id}`}
-              className={`bd-cell ${detailBoxes ? 'boxed' : ''}`}
+              className={`bd-cell ${detailBoxes && f.print_box !== false ? 'boxed' : ''}`}
               style={{
                 left: px(x),
                 top: px(y + h * (index + 1)),
@@ -798,23 +825,14 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       return out
     }
     const headerBottom = Math.max(...boxes.map((b) => b[1] + b[3]))
-    const left = mL + Math.min(...cols.map((f) => num(f.x_mm)))
-    const right = mL + Math.max(...cols.map((f) => num(f.x_mm) + num(f.width_mm)))
     const rowH = Math.max(...boxes.map((b) => b[3])) * scale
     lines.forEach((line, index) => {
       const y = headerBottom * scale + index * rowH
-      out.push(
-        <div
-          key={`r${index}`}
-          className={`bd-cell-row ${detailBoxes ? 'boxed' : ''}`}
-          style={{ left: px(left), top: y, width: Math.max(4, px(right - left)), height: rowH }}
-        />,
-      )
       for (const f of ordered) {
         out.push(
           <div
             key={`c${index}-${f.id}`}
-            className="bd-cell"
+            className={`bd-cell ${detailBoxes && f.print_box !== false ? 'boxed' : ''}`}
             style={{
               left: px(mL + num(f.x_mm)),
               top: y,
@@ -850,7 +868,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
         out.push(
           <div
             key={`${band}:${fid}`}
-            className={`bd-field ${isSel ? 'selected' : ''}`}
+            className={`bd-field ${f.print_box !== false ? 'boxed' : ''} ${isSel ? 'selected' : ''}`}
             style={{
               left: r.x,
               top: r.y,
@@ -865,7 +883,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
               textAlign: align,
             }}
           >
-            {fid === 'signature' && <i className="bd-sigline" />}
+            {fid === 'signature' && f.print_box !== false && <i className="bd-sigline" />}
             <span>{previewText(f, band, sample)}</span>
             {isSel && <b className="bd-resize" />}
           </div>,
@@ -883,6 +901,8 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       const isSel = selection?.kind === 'shape' && selection.id === sid
       const content = (shape.mode || 'fixed') === 'content'
       const angle = shapeAngle(shape)
+      const prints = shape.print !== false
+      if (!prints && !isSel) return []
       const stroke = isSel ? '#1d4ed8' : '#000000'
       const sw = isSel ? 1.6 : 1.2
       return rects.map((r, ri) => {

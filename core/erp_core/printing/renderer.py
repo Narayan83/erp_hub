@@ -105,7 +105,7 @@ def _font_css(field: dict[str, Any], *, fallback: str, default_bold: bool | None
     if family:
         safe = "".join(ch for ch in str(family) if ch.isprintable() and ch not in {"'", '"', ";", "<", ">"})
         if safe:
-            parts.append(f"font-family:'{safe}',serif;")
+            parts.append(f'font-family:"{safe}",serif;')
     size = field.get("font_size_pt")
     if size is None:
         size = field.get("fontSizePt")
@@ -495,9 +495,16 @@ def _box(
         "underline": underline,
         "align": _align(field),
         "border": border,
-        "rule": field.get("id") == "signature",
+        "rule": field.get("id") == "signature" and border,
         "band": band,
     }
+
+
+def _print_box(field: dict[str, Any]) -> bool:
+    """The value always prints. The box prints only when this field asks for it."""
+    if "print_box" not in field and "printBox" not in field:
+        return True
+    return bool(field.get("print_box") if "print_box" in field else field.get("printBox"))
 
 
 def _box_height(field: dict[str, Any], band: str) -> float:
@@ -589,6 +596,8 @@ def _shape_boxes(
     if bands and content_w:
         bands = _fit_placed_bands(bands, content_w)
     for shape in shapes:
+        if shape.get("print") is False:
+            continue
         axis = "v" if shape.get("axis") == "v" else "h"
         x = left + float(shape.get("x_mm") or 0)
         y = top + float(shape.get("y_mm") or 0)
@@ -726,7 +735,7 @@ def _free_sheet_boxes(
                         height=height,
                         text=str(field.get("label") or ""),
                         band=band,
-                        border=True,
+                        border=_print_box(field),
                     )
                 )
                 for index, line in enumerate(lines):
@@ -740,7 +749,7 @@ def _free_sheet_boxes(
                             height=height,
                             text="" if value is None else str(value),
                             band=band,
-                            border=detail_boxes,
+                            border=detail_boxes and _print_box(field),
                         )
                     )
                 continue
@@ -758,7 +767,7 @@ def _free_sheet_boxes(
                     height=height,
                     text=str(text),
                     band=band,
-                    border=True,
+                    border=_print_box(field),
                 )
             )
     if not boxes:
@@ -823,7 +832,7 @@ def _stacked_sheet_boxes(
                         height=height,
                         text=str(field.get("label") or ""),
                         band=band,
-                        border=True,
+                        border=_print_box(field),
                     )
                 )
                 for index, line in enumerate(lines):
@@ -837,7 +846,7 @@ def _stacked_sheet_boxes(
                             height=height,
                             text="" if value is None else str(value),
                             band=band,
-                            border=detail_boxes,
+                            border=detail_boxes and _print_box(field),
                         )
                     )
             y += height * (1 + len(lines)) + 0.6
@@ -861,7 +870,7 @@ def _stacked_sheet_boxes(
                         height=height,
                         text=str(text),
                         band=band,
-                        border=True,
+                        border=_print_box(field),
                     )
                 )
             if emitted:
@@ -927,6 +936,41 @@ def _sheet_boxes(
     )
 
 
+# Hairline in millimetres. A 1px border is dropped when Chromium builds the PDF,
+# and a separate SVG stroke around each cell was drawn twice and sliced the words.
+# 0.25mm sits on the same box as the text, so the line and the words cannot drift.
+_RULE_MM = 0.25
+
+
+def _rotate_css(box: dict[str, Any]) -> str:
+    try:
+        rotate = float(box.get("rotate") or 0)
+    except (TypeError, ValueError):
+        rotate = 0.0
+    if abs(rotate) < 0.05:
+        return ""
+    return f"transform:rotate({rotate:g}deg);transform-origin:center center;"
+
+
+def _frame_style(x: float, y: float, w: float, h: float, *, radius: str = "", fill: str = "transparent") -> str:
+    parts = [
+        "position:absolute",
+        f"left:{x:g}mm",
+        f"top:{y:g}mm",
+        f"width:{max(0.2, w):g}mm",
+        f"height:{max(0.2, h):g}mm",
+        "box-sizing:border-box",
+        "margin:0",
+        "padding:0",
+        f"background:{fill}",
+        f"border:{_RULE_MM}mm solid #000" if fill == "transparent" else "border:0",
+        "pointer-events:none",
+    ]
+    if radius:
+        parts.append(radius)
+    return ";".join(parts)
+
+
 def _sheet_box_style(box: dict[str, Any]) -> str:
     x = float(box.get("x") or 0)
     y = float(box.get("y") or 0)
@@ -935,6 +979,9 @@ def _sheet_box_style(box: dict[str, Any]) -> str:
     family = str(box.get("family") or "Times New Roman").replace("'", "")
     pt = float(box.get("pt") or 10)
     align = str(box.get("align") or "left")
+    if align not in {"left", "center", "right"}:
+        align = "left"
+    justify = {"left": "flex-start", "center": "center", "right": "flex-end"}[align]
     parts = [
         "position:absolute",
         f"left:{x:g}mm",
@@ -943,62 +990,160 @@ def _sheet_box_style(box: dict[str, Any]) -> str:
         f"height:{max(0.2, h):g}mm",
         "box-sizing:border-box",
         "overflow:hidden",
-        f"font-family:'{family}',Times,serif",
+        "display:flex",
+        "align-items:center",
+        f"justify-content:{justify}",
+        f'font-family:"{family}",Times,serif',
         f"font-size:{pt:g}pt",
         f"font-weight:{'700' if box.get('bold') else '400'}",
         f"font-style:{'italic' if box.get('italic') else 'normal'}",
         f"text-decoration:{'underline' if box.get('underline') else 'none'}",
         f"text-align:{align}",
-        "white-space:pre-wrap",
         "line-height:1.15",
         "color:#000",
+        "background:#fff",
         "margin:0",
-        "padding:0 0.6mm",
+        "padding:0 0.3mm",
     ]
-    shape = str(box.get("shape") or "")
-    line = str(box.get("line") or "")
-    if line == "h":
-        parts.extend(["border-top:1px solid #000", "height:0", "overflow:visible", "font-size:0"])
-    elif line == "v":
-        parts.extend(["border-left:1px solid #000", "width:0", "overflow:visible", "font-size:0"])
-    elif shape in {"ellipse", "round"}:
-        parts.extend(["border:1px solid #000", "border-radius:50%"])
-    elif shape in {"rect", "square", "triangle", "diamond"} or box.get("border"):
-        parts.append("border:1px solid #000")
+    if box.get("border"):
+        parts.append(f"border:{_RULE_MM}mm solid #000")
+    spin = _rotate_css(box)
+    if spin:
+        parts.append(spin.rstrip(";"))
+    return ";".join(parts)
+
+
+def _text_span_style(box: dict[str, Any]) -> str:
+    h = float(box.get("h") or 0)
+    pt = float(box.get("pt") or 10)
+    wrap = h > pt * 0.3528 * 1.9
+    white = "pre-wrap" if wrap else "nowrap"
+    return (
+        "min-width:0;max-width:100%;overflow:hidden;"
+        f"white-space:{white};text-overflow:clip;"
+    )
+
+
+def _sheet_box_html(box: dict[str, Any]) -> str:
+    text = _esc(box.get("text") or "") or "&nbsp;"
+    rule = ""
     if box.get("rule"):
-        parts.extend(["border-top:1px solid #000", "padding-top:2px"])
+        rule = (
+            "<i class='hms-sign' style='position:absolute;left:0.6mm;right:0.6mm;top:0.45mm;"
+            f"height:{_RULE_MM}mm;background:#000'></i>"
+        )
+    return (
+        f"<div class='hms-box' style='{_sheet_box_style(box)}'>{rule}"
+        f"<span style='{_text_span_style(box)}'>{text}</span></div>"
+    )
+
+
+def _bar_html(x: float, y: float, w: float, h: float, box: dict[str, Any]) -> str:
+    """A filled rule. Zero-height borders disappear in the PDF; a millimetre bar does not."""
+    spin = _rotate_css(box)
+    return (
+        f"<div class='hms-rule' style='position:absolute;left:{x:g}mm;top:{y:g}mm;"
+        f"width:{max(0.2, w):g}mm;height:{max(_RULE_MM, h):g}mm;background:#000;{spin}'></div>"
+    )
+
+
+def _ink_html(box: dict[str, Any]) -> str:
+    """Lines and closed shapes. Field borders are painted on the text box itself."""
+    x = float(box.get("x") or 0)
+    y = float(box.get("y") or 0)
+    w = max(0.0, float(box.get("w") or 0))
+    h = max(0.0, float(box.get("h") or 0))
+    line = str(box.get("line") or "")
+    kind = str(box.get("shape") or "")
+    if line == "h":
+        thickness = _RULE_MM
+        return _bar_html(x, y + max(0.0, (h - thickness) / 2), max(w, 0.4), thickness, box)
+    if line == "v":
+        thickness = _RULE_MM
+        return _bar_html(x + max(0.0, (w - thickness) / 2), y, thickness, max(h, 0.4), box)
+    if kind in {"ellipse", "triangle", "diamond"}:
+        return _ink_svg_shape(box)
+    if kind in {"rect", "square", "round"}:
+        radius = ""
+        if kind == "round":
+            rad = max(0.8, min(w, h) * 0.22)
+            radius = f"border-radius:{rad:g}mm"
+        return (
+            f"<div class='hms-shape' style='{_frame_style(x, y, max(w, 0.4), max(h, 0.4), radius=radius)};"
+            f"{_rotate_css(box)}'></div>"
+        )
+    return ""
+
+
+def _ink_svg_shape(box: dict[str, Any]) -> str:
+    """Curves and polygons have no CSS equivalent that stays put on the page."""
+    x = float(box.get("x") or 0)
+    y = float(box.get("y") or 0)
+    w = max(0.4, float(box.get("w") or 0))
+    h = max(0.4, float(box.get("h") or 0))
+    pad = _RULE_MM
+    vx = x - pad
+    vy = y - pad
+    vw = w + pad * 2
+    vh = h + pad * 2
+    spin = ""
     try:
         rotate = float(box.get("rotate") or 0)
     except (TypeError, ValueError):
         rotate = 0.0
     if abs(rotate) > 0.05:
-        parts.append(f"transform:rotate({rotate:g}deg)")
-        parts.append("transform-origin:center center")
-    return ";".join(parts)
+        spin = f" transform='rotate({rotate:g} {x + w / 2:g} {y + h / 2:g})'"
+    ink = f"fill='none' stroke='#000' stroke-width='{_RULE_MM}'{spin}"
+    kind = str(box.get("shape") or "")
+    if kind == "ellipse":
+        glyph = (
+            f"<ellipse cx='{x + w / 2:g}' cy='{y + h / 2:g}' rx='{w / 2:g}' ry='{h / 2:g}' {ink}/>"
+        )
+    elif kind == "triangle":
+        points = f"{x + w / 2:g},{y:g} {x + w:g},{y + h:g} {x:g},{y + h:g}"
+        glyph = f"<polygon points='{points}' {ink}/>"
+    else:
+        cx = x + w / 2
+        cy = y + h / 2
+        points = f"{cx:g},{y:g} {x + w:g},{cy:g} {cx:g},{y + h:g} {x:g},{cy:g}"
+        glyph = f"<polygon points='{points}' {ink}/>"
+    return (
+        f"<svg class='hms-ink' xmlns='http://www.w3.org/2000/svg' "
+        f"width='{vw:g}mm' height='{vh:g}mm' viewBox='{vx:g} {vy:g} {vw:g} {vh:g}' "
+        f"style='position:absolute;left:{vx:g}mm;top:{vy:g}mm;overflow:hidden;pointer-events:none'>"
+        f"{glyph}</svg>"
+    )
+
+
+def _page_frame(sheet: dict[str, Any]) -> str:
+    if not sheet.get("border"):
+        return ""
+    width = float(sheet.get("w") or 210)
+    height = float(sheet.get("h") or 297)
+    margin = sheet.get("margin") or [0, 0, 0, 0]
+    top, right, bottom, left = (float(margin[i] if i < len(margin) else 0) for i in range(4))
+    inset = 0.25
+    x = left + inset
+    y = top + inset
+    inner_w = max(1.0, width - left - right - inset * 2)
+    inner_h = max(1.0, height - top - bottom - inset * 2)
+    return f"<div class='hms-page' style='{_frame_style(x, y, inner_w, inner_h)}'></div>"
 
 
 def _sheet_to_html(sheet: dict[str, Any]) -> str:
     """Paint designer boxes as real absolute HTML so print matches the template canvas."""
     width = float(sheet.get("w") or 210)
     height = float(sheet.get("h") or 297)
-    bits: list[str] = []
+    bits: list[str] = [_page_frame(sheet)]
     for box in sheet.get("boxes") or []:
         if not isinstance(box, dict):
             continue
-        text = "" if box.get("line") or box.get("shape") else _esc(box.get("text") or "")
-        bits.append(f"<div class='hms-box' style='{_sheet_box_style(box)}'>{text or '&nbsp;'}</div>")
-    # The designer draws Print border inside the margin. An edge border is clipped
-    # by the page and by most printers, so it never showed on the preview.
-    if sheet.get("border"):
-        margin = sheet.get("margin") or [0, 0, 0, 0]
-        top, right, bottom, left = (float(margin[i] if i < len(margin) else 0) for i in range(4))
-        inner_w = max(1.0, width - left - right)
-        inner_h = max(1.0, height - top - bottom)
-        bits.append(
-            "<div class='hms-page-border' style='position:absolute;"
-            f"left:{left:g}mm;top:{top:g}mm;width:{inner_w:g}mm;height:{inner_h:g}mm;"
-            "box-sizing:border-box;border:1px solid #000;pointer-events:none'></div>"
-        )
+        if box.get("line") or box.get("shape"):
+            mark = _ink_html(box)
+            if mark:
+                bits.append(mark)
+            continue
+        bits.append(_sheet_box_html(box))
     return (
         f"<div class='hms-sheet' style='position:relative;width:{width:g}mm;height:{height:g}mm;"
         "box-sizing:border-box;margin:0;padding:0;overflow:hidden;background:#fff'>"
@@ -1079,7 +1224,7 @@ def render_bill_html(context: dict[str, Any], layout: dict[str, Any], bill_forma
         f"<title>{_esc(context.get('bill_title') or 'Bill')}</title>"
         f"<style>{page_css}"
         "html,body{font-family:'Times New Roman',Times,serif;color:#000;margin:0;padding:0;"
-        f"width:{width:g}mm;height:{height:g}mm;background:#fff;}}"
+        f"width:{width:g}mm;height:{height:g}mm;overflow:hidden;background:#fff;}}"
         "table{border-collapse:collapse;}"
         ".hms-sheet,.hms-flow{color:#000;}"
         "@media print{html,body{width:"

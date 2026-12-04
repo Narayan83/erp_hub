@@ -18,6 +18,8 @@ export interface Field {
   id: string
   band: BandId | string
   visible: boolean
+  /** When false the value still prints and the box around it does not. */
+  print_box?: boolean
   label: string
   align: Align
   /** Column weight (columns band only). */
@@ -62,6 +64,8 @@ export interface Shape {
   /** Backend field name: "detail" repeats the line on every detail row. */
   repeat?: '' | 'detail'
   rotate_deg?: number
+  /** When false the line stays on the page for editing and is left off the print. */
+  print?: boolean
 }
 
 export type BandFields = Record<BandId, Field[]> & Record<string, Field[]>

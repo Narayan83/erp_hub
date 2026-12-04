@@ -51,6 +51,32 @@ def lock_designer_orientation(layout: dict[str, Any] | None, fmt: str, saved: st
     return updated
 
 
+def choose_print_template(
+    saved_codes: set[str],
+    menu_code: str | None,
+    *fallbacks: str,
+) -> str:
+    """Use the template saved in the designer.
+
+    The designer names a document by its menu code. That code is the one Print
+    Master, the preview, and the printer must share. An older code is used only
+    when the menu itself has no saved template.
+    """
+    ordered: list[str] = []
+    menu = (menu_code or "").strip().upper()
+    if menu:
+        ordered.append(menu)
+    for code in fallbacks:
+        code_u = (code or "").strip().upper()
+        if code_u and code_u not in ordered:
+            ordered.append(code_u)
+    saved = {str(code or "").strip().upper() for code in saved_codes if code}
+    for code in ordered:
+        if code in saved:
+            return code
+    return ordered[0] if ordered else ""
+
+
 def resolve_print_format(cfg: Any, layout: dict[str, Any] | None = None) -> str:
     """Page selected in the bill template. A leftover A4 label does not hide it."""
     from erp_core.printing.layouts import STANDARD_PAGES, custom_pages_of, resolve_format
@@ -107,11 +133,17 @@ def resolve_print_page_mm(cfg: Any, layout: dict[str, Any] | None = None) -> tup
 
 
 def _page_margin_css(html: str) -> str:
-    """Keep a margin already written on the bill. Otherwise use the 5mm default."""
+    """Keep a margin already written on the bill. Otherwise use the 5mm default.
+
+    A designed sheet stores its margins inside the page and sets ``@page`` margin
+    to 0. Replacing that 0 with 5mm would shrink the page the designer drew.
+    """
     match = re.search(r"@page\s*\{[^}]*margin\s*:\s*([^;}]+)", html or "", re.IGNORECASE)
     if not match:
         return "5mm"
-    margin = " ".join(match.group(1).split())
+    margin = " ".join(match.group(1).split()).lower()
+    if margin in {"0", "0mm", "0px"}:
+        return "0"
     if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?mm(?:\s+[0-9]+(?:\.[0-9]+)?mm){0,3}", margin):
         return margin
     return "5mm"

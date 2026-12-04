@@ -416,10 +416,17 @@ def single_service_option_id_from_layout_code(code: str) -> str | None:
 
 
 def layout_family(code: str) -> str:
-    """Field catalog used by a document code. Option templates share the single-service bill."""
+    """Field catalog used by a document code. Option templates share the single-service bill.
+
+    The designer stores each billing menu under that menu's code (``SSO_OPD_BILLING``,
+    ``SBT_SCAN``). Those codes are not in the fixed document list, but they print
+    with the same fields as the bill they belong to.
+    """
     code_u = (code or "").strip().upper()
-    if single_service_option_id_from_layout_code(code_u):
+    if single_service_option_id_from_layout_code(code_u) or code_u.startswith("SSO_"):
         return "SINGLE_SERVICE_OPD"
+    if code_u.startswith("SBT_"):
+        return "SHORT_BILL"
     if code_u in DOCUMENT_NAMES:
         return code_u
     return "GENERIC_DOCUMENT"
@@ -586,6 +593,7 @@ def _clean_field(raw: dict[str, Any], catalog_row: dict[str, Any] | None) -> dic
         "id": fid,
         "band": band,
         "visible": bool(raw.get("visible", True)),
+        "print_box": bool(raw.get("print_box", True)),
         "label": str(raw.get("label") or (catalog_row or {}).get("label") or fid)[:80],
         "align": align,
     }
@@ -920,6 +928,7 @@ def _clean_shapes(raw: Any) -> list[dict[str, Any]]:
                 "field_id": str(item.get("field_id") or "")[:40],
                 "repeat": "detail" if str(item.get("repeat") or "") == "detail" else "",
                 "rotate_deg": round(rotate, 1),
+                "print": bool(item.get("print", True)),
             }
         )
     return shapes

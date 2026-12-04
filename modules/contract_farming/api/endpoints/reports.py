@@ -2,15 +2,15 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from erp_core.api.deps import get_current_user, get_session
 from erp_core.models.auth import User
-from modules.contract_farming.models.masters import CfPartner, CfPhase, CfWorkType
+from modules.contract_farming.models.masters import CfLedger, CfPartner, CfPhase, CfWorkType
 from modules.contract_farming.models.project import CfProject
 from modules.contract_farming.models.transaction import CfTransaction
-from modules.contract_farming.schemas import ChartPoint, ChartsOut, ReportSummary
+from modules.contract_farming.schemas import ChartPoint, ChartsOut, ReportLedger, ReportSummary
 
 router = APIRouter(prefix="/reports", tags=["cf-reports"])
 
@@ -131,6 +131,54 @@ async def project_summary(
     return out
 
 
+@router.get("/ledger-summary", response_model=list[ReportLedger])
+async def ledger_summary(
+    project_id: UUID,
+    phase_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    _user: User = Depends(get_current_user),
+):
+    receipts = func.coalesce(
+        func.sum(case((CfTransaction.entry_type == "credit", CfTransaction.amount), else_=0)),
+        0,
+    )
+    payments = func.coalesce(
+        func.sum(case((CfTransaction.entry_type == "debit", CfTransaction.amount), else_=0)),
+        0,
+    )
+    rows = (
+        await session.execute(
+            select(
+                CfLedger.id,
+                CfLedger.code,
+                CfLedger.name,
+                receipts,
+                payments,
+                func.count(CfTransaction.id),
+            )
+            .join(CfTransaction, CfTransaction.ledger_id == CfLedger.id)
+            .where(
+                CfTransaction.project_id == project_id,
+                CfTransaction.phase_id == phase_id,
+            )
+            .group_by(CfLedger.id, CfLedger.code, CfLedger.name)
+            .order_by(CfLedger.code, CfLedger.name)
+        )
+    ).all()
+    return [
+        ReportLedger(
+            ledger_id=ledger_id,
+            ledger_code=ledger_code,
+            ledger_name=ledger_name,
+            receipts=_d(credit),
+            payments=_d(debit),
+            balance=_d(credit) - _d(debit),
+            txn_count=count,
+        )
+        for ledger_id, ledger_code, ledger_name, credit, debit, count in rows
+    ]
+
+
 @router.get("/ledger", response_model=list[dict])
 async def ledger_report(
     ledger_id: UUID | None = None,
@@ -174,10 +222,6 @@ async def charts(
     session: AsyncSession = Depends(get_session),
     _user: User = Depends(get_current_user),
 ):
-    base = select(CfTransaction)
-    if project_id:
-        base = base.where(CfTransaction.project_id == project_id)
-
     # by phase receipts/payments
     by_phase: list[ChartPoint] = []
     phases = list((await session.execute(select(CfPhase).order_by(CfPhase.code))).scalars().all())
@@ -228,9 +272,37 @@ async def charts(
             ChartPoint(label=label, value=_d((await session.execute(q)).scalar()), series="Total")
         )
 
+    trend_query = select(
+        CfTransaction.txn_date,
+        CfTransaction.entry_type,
+        func.sum(CfTransaction.amount),
+    ).group_by(CfTransaction.txn_date, CfTransaction.entry_type).order_by(CfTransaction.txn_date)
+    if project_id:
+        trend_query = trend_query.where(CfTransaction.project_id == project_id)
+    monthly_totals: dict[str, dict[str, Decimal | str]] = {}
+    trend_rows = (await session.execute(trend_query)).all()
+    for txn_date, entry_type, amount in trend_rows:
+        month = txn_date.strftime("%Y-%m")
+        if month not in monthly_totals:
+            monthly_totals[month] = {
+                "label": txn_date.strftime("%b %Y"),
+                "credit": Decimal("0"),
+                "debit": Decimal("0"),
+            }
+        if entry_type in ("credit", "debit"):
+            monthly_totals[month][entry_type] = _d(monthly_totals[month][entry_type]) + _d(amount)
+
+    monthly_trend = []
+    for month in sorted(monthly_totals):
+        values = monthly_totals[month]
+        month_label = str(values["label"])
+        monthly_trend.append(ChartPoint(label=month_label, value=_d(values["credit"]), series="Income"))
+        monthly_trend.append(ChartPoint(label=month_label, value=_d(values["debit"]), series="Expense"))
+
     return ChartsOut(
         by_phase=by_phase,
         by_work_type=by_work_type,
         by_partner=by_partner,
         receipts_vs_payments=receipts_vs_payments,
+        monthly_trend=monthly_trend,
     )

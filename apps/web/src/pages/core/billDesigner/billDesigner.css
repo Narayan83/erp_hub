@@ -410,7 +410,7 @@
   align-items: center;
   overflow: hidden;
   padding: 1px 3px;
-  border: 1px solid #64748b;
+  border: 0;
   color: #000;
   line-height: 1.15;
   pointer-events: none;
@@ -419,6 +419,9 @@
   display: block;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+.bill-designer .bd-field.boxed {
+  border: 1px solid #000;
 }
 .bill-designer .bd-field.selected {
   border: 1.4px solid var(--bd-blue);

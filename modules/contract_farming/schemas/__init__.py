@@ -248,6 +248,16 @@ class ReportSummary(BaseModel):
     txn_count: int
 
 
+class ReportLedger(BaseModel):
+    ledger_id: UUID
+    ledger_code: str
+    ledger_name: str
+    receipts: Decimal
+    payments: Decimal
+    balance: Decimal
+    txn_count: int
+
+
 class ChartPoint(BaseModel):
     label: str
     value: Decimal
@@ -259,3 +269,4 @@ class ChartsOut(BaseModel):
     by_work_type: list[ChartPoint]
     by_partner: list[ChartPoint]
     receipts_vs_payments: list[ChartPoint]
+    monthly_trend: list[ChartPoint]
