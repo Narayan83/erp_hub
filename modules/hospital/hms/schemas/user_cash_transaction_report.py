@@ -11,6 +11,7 @@ class UserCashTransactionRow(BaseModel):
     amount: Decimal = Field(..., decimal_places=2)
     bill_date: date | None = None
     is_debit: bool = False
+    is_cancelled: bool = False
 
 
 class UserCashTransactionPaymentGroup(BaseModel):

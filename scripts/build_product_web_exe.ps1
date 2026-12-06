@@ -176,14 +176,46 @@ if (-not (Test-Path $built)) { throw "$ExeName.exe not found after build" }
 
 Copy-Item $built (Join-Path $Release "$ExeName.exe") -Force
 
+if ($Product -eq "hospital") {
+    Write-Host "=== 4/4 Build client-side scanner helper ===" -ForegroundColor Cyan
+    $ScannerSpec = Join-Path $Root "installer\scanner-agent.spec"
+    & $venvPy -m PyInstaller --noconfirm --clean $ScannerSpec
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller scanner-agent build failed" }
+
+    $ScannerAgent = Join-Path $Root "dist\HospitalScannerAgent.exe"
+    if (-not (Test-Path $ScannerAgent)) {
+        throw "HospitalScannerAgent.exe not found after build"
+    }
+    Copy-Item $ScannerAgent (Join-Path $Release "HospitalScannerAgent.exe") -Force
+}
+
 Write-Host ""
-Write-Host "DONE - give the client ONLY this file:" -ForegroundColor Green
-Write-Host "  $Release\$ExeName.exe" -ForegroundColor Green
+if ($Product -eq "hospital") {
+    Write-Host "DONE - deploy these files:" -ForegroundColor Green
+    Write-Host "  ERP server: $Release\$ExeName.exe" -ForegroundColor Green
+    Write-Host "  Each scanner client: $Release\HospitalScannerAgent.exe" -ForegroundColor Green
+} else {
+    Write-Host "DONE - give the client ONLY this file:" -ForegroundColor Green
+    Write-Host "  $Release\$ExeName.exe" -ForegroundColor Green
+}
 Write-Host ""
-Write-Host "On client PC:" -ForegroundColor Yellow
-Write-Host "  1. Install PostgreSQL (default user postgres / set password)"
-Write-Host "  2. Copy $ExeName.exe anywhere and double-click"
-Write-Host "  3. Edit config\$Product.env if password is not 'postpass'"
-Write-Host "  4. Browser opens at http://127.0.0.1:8030"
-Write-Host "     Login: $Login / admin123"
-Write-Host "Update later = replace this one EXE only."
+if ($Product -eq "hospital") {
+    Write-Host "On the ERP server PC:" -ForegroundColor Yellow
+    Write-Host "  1. Install PostgreSQL (default user postgres / set password)"
+    Write-Host "  2. Copy Hospital.exe anywhere and double-click"
+    Write-Host "  3. Edit config\hospital.env if password is not 'postpass'"
+    Write-Host "  4. Open the ERP URL and log in as hospital / admin123"
+    Write-Host "On each scanner client PC:" -ForegroundColor Yellow
+    Write-Host "  1. Run HospitalScannerAgent.exe"
+    Write-Host "  2. On first run, enter the ERP origin used in that PC's browser"
+    Write-Host "For a one-PC setup, run both EXEs on the same PC."
+    Write-Host "Update later = replace Hospital.exe on the server and HospitalScannerAgent.exe on each scanner client."
+} else {
+    Write-Host "On client PC:" -ForegroundColor Yellow
+    Write-Host "  1. Install PostgreSQL (default user postgres / set password)"
+    Write-Host "  2. Copy $ExeName.exe anywhere and double-click"
+    Write-Host "  3. Edit config\$Product.env if password is not 'postpass'"
+    Write-Host "  4. Browser opens at http://127.0.0.1:8030"
+    Write-Host "     Login: $Login / admin123"
+    Write-Host "Update later = replace this one EXE only."
+}

@@ -33,6 +33,10 @@ async def _run() -> None:
 
     from erp_core.database import get_session_factory
     from modules.hospital.hms.models.patient import Patient
+    from modules.hospital.hms.models.pathology_parameter import (
+        PathologyParameter,
+        PathologyServiceParameter,
+    )
     from modules.hospital.hms.models.patient_service_master import PatientServiceMaster
     from modules.hospital.hms.models.service_group import ServiceGroup
     from modules.hospital.hms.schemas.pathology_bill import (
@@ -41,6 +45,7 @@ async def _run() -> None:
         PathologyBillUpdate,
     )
     from modules.hospital.hms.services.pathology_bill import PathologyBillService
+    from modules.hospital.hms.services.ipd_discharge import IpdDischargeService
 
     factory = get_session_factory()
     async with factory() as session:
@@ -77,6 +82,41 @@ async def _run() -> None:
             svc = PathologyBillService(session)
             catalog = await svc.list_catalog(search="PTESTCRUD")
             assert any(item.code == "PTESTCRUD" for item in catalog), catalog
+            ipd_catalog = await IpdDischargeService(session).list_catalog(search="PTESTCRUD")
+            assert all(item.code != "PTESTCRUD" for item in ipd_catalog), ipd_catalog
+
+            general_group = (
+                await session.execute(
+                    select(ServiceGroup).where(ServiceGroup.code == "GEN")
+                )
+            ).scalar_one_or_none()
+            assert general_group is not None, "Need the general service group"
+            misclassified_service = PatientServiceMaster(
+                code="PTESTMAPPED",
+                name="CRUD Test Pathology Mapping",
+                service_charge=Decimal("0"),
+                rate=Decimal("50.00"),
+                group_id=general_group.id,
+                is_service_active=True,
+                is_active=True,
+            )
+            parameter = PathologyParameter(code="PTESTMAPPED", name="CRUD Test Parameter")
+            session.add_all([misclassified_service, parameter])
+            await session.flush()
+            session.add(
+                PathologyServiceParameter(
+                    service_id=misclassified_service.id,
+                    parameter_id=parameter.id,
+                    sort_order=0,
+                    is_required=True,
+                    is_active=True,
+                )
+            )
+            await session.flush()
+            misclassified_catalog = await IpdDischargeService(session).list_catalog(
+                search="PTESTMAPPED"
+            )
+            assert all(item.code != "PTESTMAPPED" for item in misclassified_catalog), misclassified_catalog
 
             expanded = await svc.expand_service("PTESTCRUD", patient_id=patient.id)
             assert len(expanded) == 1

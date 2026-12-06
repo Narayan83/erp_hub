@@ -86,11 +86,21 @@ PowerShell 5 does not support `&&`. Use `.\run.ps1`, or separate commands with `
 
 ---
 
+## Windows scanner integration
+
+The Hospital build now produces both `Hospital.exe` and `HospitalScannerAgent.exe`. The agent is a small Windows app that runs on each client PC with a scanner; it uses that PC's WIA driver and listens only on localhost. Keep it running while scanning. The browser sends the captured PDF to the Hospital API for storage.
+
+On the agent's first run, enter the exact ERP origin shown in that client's browser, such as `http://192.168.1.50:8030`. This is saved under `%LOCALAPPDATA%\HospitalScannerAgent\config.json`; add another origin there if needed. Install a WIA-compatible scanner driver on the client PC. Scanners attached to the ERP server are also available as a separate option. Restart `run.ps1` after dependency changes so it can install the Windows-only `pywin32` dependency.
+
+---
+
 ## EXE on a client PC
 
 PostgreSQL is **not** inside the EXE. Install PostgreSQL 16+ first.
 
-1. Copy the product EXE from `installer\release\` anywhere and double-click it.
+For a Hospital deployment with separate scanner clients, run `Hospital.exe` on the ERP server and `HospitalScannerAgent.exe` on each scanner client. For a one-PC setup, both files can run on the same PC.
+
+1. Copy the product EXE from `installer\release\` to its host PC and double-click it.
 2. First run creates `config\<product>.env` next to the EXE and a database named after the product (e.g. `hospital`, `kramcop`) with user `postgres` / password `postpass`. Edit `DATABASE_URL` if the password differs.
 3. Browser opens http://127.0.0.1:8030 — login with that product username / `admin123`.
 4. Logs: `logs\backend.log` next to the EXE.

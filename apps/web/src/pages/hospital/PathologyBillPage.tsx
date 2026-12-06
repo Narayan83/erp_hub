@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { listAll } from './billing/paged'
 import { openHospitalReport } from './billing/report'
-import { ResizableScrollTable } from './billing/ResizableScrollTable'
+import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
 import { readRememberedPatient } from './shared/rememberedPatient'
 import {
@@ -54,6 +54,17 @@ type PathologyBillDetail = {
     rate: number | string
   }>
 }
+type PathologyBillSummary = {
+  id: string
+  bill_no: string
+  bill_date: string
+  doctor_name?: string | null
+  department_name?: string | null
+  net_amount: number | string
+  order_status?: string | null
+  sample_no?: string | null
+  payment_mode_name?: string | null
+}
 
 const HOLD_KEY = 'hms_pathology_bill_hold'
 
@@ -97,6 +108,11 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [lookupBillNo, setLookupBillNo] = useState('')
+  const [lookupPatientQuery, setLookupPatientQuery] = useState('')
+  const [lookupPatients, setLookupPatients] = useState<Patient[]>([])
+  const [lookupPatientId, setLookupPatientId] = useState('')
+  const [lookupBills, setLookupBills] = useState<PathologyBillSummary[]>([])
+  const [cancelReason, setCancelReason] = useState('')
 
   const gross = useMemo(() => lines.reduce((s, l) => s + l.quantity * l.rate, 0), [lines])
   const net = Math.max(gross + adminCharges - schemeDiscount - adjustAdvance, 0)
@@ -213,9 +229,45 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     try {
       const bill = await api.get<PathologyBillDetail>(`/hospital/pathology-bills/by-no/${encodeURIComponent(no)}`)
       applyBill(bill)
-      if (reprint) {
-        await openHospitalReport(`/hospital/reports/pathology-bill/${bill.id}/html`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function searchLookupPatients() {
+    const query = lookupPatientQuery.trim()
+    if (!query) {
+      setError('Enter a patient ID or name')
+      return
+    }
+    setError(null)
+    setLookupBills([])
+    try {
+      const page = await api.get<Page<Patient>>('/hospital/patients', { search: query, page: 1, page_size: 10 })
+      const candidates = page.items || []
+      const exact = candidates.find((candidate) => candidate.patient_no.toLowerCase() === query.toLowerCase())
+      const found = exact ? [exact] : candidates
+      setLookupPatients(found)
+      setLookupPatientId(found.length === 1 ? found[0].id : '')
+      if (!found.length) {
+        setError('Patient not found')
+      } else if (found.length === 1) {
+        await loadLookupBills(found[0].id)
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function loadLookupBills(patientId: string) {
+    if (!patientId) {
+      setError('Select a patient')
+      return
+    }
+    setError(null)
+    setLookupPatientId(patientId)
+    try {
+      setLookupBills(await api.get<PathologyBillSummary[]>('/hospital/pathology-bills/by-patient', { patient_id: patientId }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -238,6 +290,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     setSchemeDiscount(money(bill.scheme_discount))
     setAdjustAdvance(money(bill.adjust_advance))
     setRemarks(bill.remarks || '')
+    setCancelReason('')
     setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
     setPatientNo(bill.patient_no || '')
     setLines(
@@ -427,13 +480,15 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
 
   async function onCancelBill() {
     if (!billId) return setError('Load a bill first')
-    const reason = window.prompt('Cancel reason', 'Cancelled')
-    if (reason == null) return
+    const reason = cancelReason.trim()
+    if (!reason) return setError('A cancellation reason is required')
+    if (!window.confirm(`Cancel pathology bill ${billNo}? This cannot be undone.`)) return
     setBusy(true)
     setError(null)
     try {
       await api.post(`/hospital/pathology-bills/${billId}/cancel`, { reason })
       setStatus(`Cancelled ${billNo}`)
+      setOrderStatus('cancelled')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -444,10 +499,10 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   const readOnlyLookup = reprint || cancel
 
   return (
-    <div className="hms-bill-page">
+    <div className="hms-bill-page hms-pathology-bill-page">
       {error && <div className="hms-error">{error}</div>}
 
-      <div className="hms-bill-split">
+      <ResizableBillSplit>
         <aside className="hms-bill-left">
           {(reprint || cancel || modify) && (
             <div className="hms-box">
@@ -467,6 +522,63 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                   </button>
                 </div>
               </div>
+              {(reprint || cancel) && (
+                <>
+                  <div className="hms-form-row">
+                    <label>Patient ID / Name</label>
+                    <div className="hms-pair">
+                      <input
+                        className="hms-field"
+                        value={lookupPatientQuery}
+                        onChange={(e) => setLookupPatientQuery(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && void searchLookupPatients()}
+                        placeholder="Search patient"
+                      />
+                      <button className="hms-btn" type="button" onClick={() => void searchLookupPatients()}>
+                        Search
+                      </button>
+                    </div>
+                  </div>
+                  {lookupPatients.length > 1 && (
+                    <div className="hms-form-row">
+                      <label>Select Patient</label>
+                      <div className="hms-pair">
+                        <select className="hms-field" value={lookupPatientId} onChange={(e) => setLookupPatientId(e.target.value)}>
+                          <option value="">— Select —</option>
+                          {lookupPatients.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>{candidate.patient_no} — {candidate.full_name}</option>
+                          ))}
+                        </select>
+                        <button className="hms-btn" type="button" disabled={!lookupPatientId} onClick={() => void loadLookupBills(lookupPatientId)}>
+                          Load Bills
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {lookupBills.length > 0 && (
+                    <div className="hms-table-wrap" style={{ maxHeight: 180, marginTop: 6 }}>
+                      <table className="hms-table">
+                        <thead><tr><th>Bill No</th><th>Date</th><th>Sample</th><th>Status</th></tr></thead>
+                        <tbody>
+                          {lookupBills.map((summary) => (
+                            <tr key={summary.id} className={summary.id === billId ? 'active' : ''} onClick={() => void loadBill(summary.id).catch((e) => setError(e instanceof Error ? e.message : String(e)))}>
+                              <td>{summary.bill_no}</td><td>{String(summary.bill_date).slice(0, 10)}</td><td>{summary.sample_no}</td><td>{summary.order_status || 'billed'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {lookupPatientId && lookupBills.length === 0 && (
+                    <div className="hint" style={{ marginTop: 6 }}>No pathology bills found for this patient.</div>
+                  )}
+                  {lookupPatients.length === 1 && !lookupBills.length && (
+                    <div className="hms-actions">
+                      <button className="hms-btn" type="button" onClick={() => void loadLookupBills(lookupPatients[0].id)}>Load Patient Bills</button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -904,9 +1016,15 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                 Print Bill
               </button>
             ) : cancel ? (
-              <button className="hms-btn hms-btn-primary" type="button" disabled={!billId || busy} onClick={() => void onCancelBill()}>
-                {busy ? 'Cancelling…' : 'Cancel Bill'}
-              </button>
+              <>
+                <div className="hms-form-row" style={{ width: '100%' }}>
+                  <label>Cancellation Reason *</label>
+                  <input className="hms-field" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Enter reason for cancellation" />
+                </div>
+                <button className="hms-btn hms-btn-danger" type="button" disabled={!billId || busy || !cancelReason.trim()} onClick={() => void onCancelBill()}>
+                  {busy ? 'Cancelling…' : 'Cancel Bill'}
+                </button>
+              </>
             ) : (
               <>
                 <button className="hms-btn hms-btn-primary" type="button" disabled={busy} onClick={() => void onSubmit()}>
@@ -944,7 +1062,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
             </span>
           </div>
         </section>
-      </div>
+      </ResizableBillSplit>
       <input className="hms-status" readOnly value={status} />
     </div>
   )

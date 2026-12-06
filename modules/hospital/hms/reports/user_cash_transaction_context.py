@@ -29,6 +29,7 @@ def build_user_cash_transaction_report_context(
                             "patient_name": row.patient_name,
                             "amount": _fmt_signed(row.amount, row.is_debit),
                             "bill_date": _fmt_date(row.bill_date) if row.bill_date else "",
+                            "is_cancelled": row.is_cancelled,
                         }
                         for row in payment_group.rows
                     ],

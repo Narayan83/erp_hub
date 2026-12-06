@@ -56,6 +56,7 @@ export type OpdBillSummary = {
   bill_no: string
   bill_date: string
   patient_no?: string
+  patient_name?: string | null
   doctor_name?: string | null
   department_name?: string | null
   net_amount: number | string

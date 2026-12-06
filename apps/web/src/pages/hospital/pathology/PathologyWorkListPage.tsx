@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../../../api/client'
+import { openHospitalReport } from '../billing/report'
 import '../billing/hms-master.css'
 import { errMsg, fmtMoney, todayIso } from '../shared/hmsShared'
 
@@ -20,8 +22,10 @@ type WorkItem = {
 
 type Result = {
   id: string
+  parameter_id?: string | null
   parameter_code?: string | null
   parameter_name?: string | null
+  service_id?: string | null
   service_name?: string | null
   panel_name?: string | null
   result_value?: string | null
@@ -30,7 +34,12 @@ type Result = {
   is_abnormal: boolean
   status: string
   method?: string | null
+  sort_order?: number
+  bill_line_sort_order?: number
+  panel_group_order?: number
 }
+
+type ResultTemplate = { id: string; code: string; name: string; body: string }
 
 type Order = {
   id: string
@@ -48,11 +57,16 @@ type Order = {
 
 /** Pathology Work List — /hospital/pathology/work-list + orders/by-bill/{id}[/results|/authorize] */
 export function PathologyWorkListPage() {
+  const navigate = useNavigate()
   const [date, setDate] = useState(todayIso())
   const [rows, setRows] = useState<WorkItem[]>([])
   const [order, setOrder] = useState<Order | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   const [activeBill, setActiveBill] = useState('')
+  const [printReadyBillNo, setPrintReadyBillNo] = useState('')
+  const [selectedResultId, setSelectedResultId] = useState('')
+  const [templates, setTemplates] = useState<ResultTemplate[]>([])
+  const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -67,15 +81,24 @@ export function PathologyWorkListPage() {
   }, [date])
 
   function applyOrder(o: Order) {
-    setOrder(o)
+    const results = [...(o.results || [])].sort((a, b) =>
+      (a.panel_group_order ?? Number.MAX_SAFE_INTEGER) - (b.panel_group_order ?? Number.MAX_SAFE_INTEGER) ||
+      (a.bill_line_sort_order ?? Number.MAX_SAFE_INTEGER) - (b.bill_line_sort_order ?? Number.MAX_SAFE_INTEGER) ||
+      (a.sort_order ?? Number.MAX_SAFE_INTEGER) - (b.sort_order ?? Number.MAX_SAFE_INTEGER) ||
+      a.id.localeCompare(b.id),
+    )
+    const ordered = { ...o, results }
+    setOrder(ordered)
+    setSelectedResultId(results[0]?.id || '')
     const v: Record<string, string> = {}
-    for (const r of o.results || []) v[r.id] = r.result_value ?? ''
+    for (const r of results) v[r.id] = r.result_value ?? ''
     setValues(v)
   }
 
   async function openBill(billId: string) {
     setError(null)
     setOk(null)
+    setPrintReadyBillNo('')
     setActiveBill(billId)
     try {
       applyOrder(await api.get<Order>(`/hospital/pathology/orders/by-bill/${billId}`))
@@ -85,7 +108,35 @@ export function PathologyWorkListPage() {
     }
   }
 
-  const authorized = order?.status?.toLowerCase() === 'authorized'
+  const activeWorkItem = rows.find((row) => row.bill_id === activeBill)
+  const authorized =
+    (order?.status || activeWorkItem?.order_status || '').toLowerCase() === 'authorized'
+  const selectedResult = order?.results.find((result) => result.id === selectedResultId) || null
+
+  useEffect(() => {
+    let active = true
+    async function loadTemplates() {
+      if (!selectedResult) {
+        setTemplates([])
+        setSelectedTemplateId('')
+        return
+      }
+      try {
+        const found = await api.get<ResultTemplate[]>('/hospital/pathology/result-templates', {
+          parameter_id: selectedResult.parameter_id || undefined,
+          service_id: selectedResult.service_id || undefined,
+        })
+        if (!active) return
+        setTemplates(found || [])
+        setSelectedTemplateId('')
+        setError(null)
+      } catch (e) {
+        if (active) setError(errMsg(e))
+      }
+    }
+    void loadTemplates()
+    return () => { active = false }
+  }, [selectedResult?.id, selectedResult?.parameter_id, selectedResult?.service_id])
 
   async function saveResults(): Promise<boolean> {
     if (!order) return false
@@ -100,6 +151,7 @@ export function PathologyWorkListPage() {
         })),
       })
       applyOrder(updated)
+      setPrintReadyBillNo(updated.bill_no || '')
       setOk('Results saved')
       await loadList()
       return true
@@ -112,15 +164,30 @@ export function PathologyWorkListPage() {
   }
 
   async function authorize() {
-    if (!order) return
-    if (!window.confirm('Authorize this report? Results will be locked.')) return
+    const billId = order?.bill_id || activeBill
+    if (!billId) {
+      setError('Select a pathology bill first')
+      return
+    }
+    if (!window.confirm('Mark this report ready? Results will be locked.')) return
     setBusy(true)
     setError(null)
     setOk(null)
     try {
-      if (!(await saveResults())) return
-      applyOrder(await api.post<Order>(`/hospital/pathology/orders/by-bill/${order.bill_id}/authorize`))
-      setOk('Report authorized')
+      const currentOrder = order || await api.get<Order>(`/hospital/pathology/orders/by-bill/${billId}`)
+      const currentValues = order && order.bill_id === billId
+        ? values
+        : Object.fromEntries(currentOrder.results.map((result) => [result.id, result.result_value ?? '']))
+      await api.put<Order>(`/hospital/pathology/orders/by-bill/${billId}/results`, {
+        results: currentOrder.results.map((result) => ({
+          id: result.id,
+          result_value: (currentValues[result.id] ?? '').trim() || null,
+        })),
+      })
+      await api.post<Order>(`/hospital/pathology/orders/by-bill/${billId}/authorize`)
+      setOrder(null)
+      setSelectedResultId('')
+      setOk('Report marked ready')
       await loadList()
     } catch (e) {
       setError(errMsg(e))
@@ -129,12 +196,43 @@ export function PathologyWorkListPage() {
     }
   }
 
+  function applyTemplate() {
+    if (!selectedResultId) {
+      setError('Select a result row first')
+      return
+    }
+    const template = templates.find((item) => item.id === selectedTemplateId)
+    if (!template) {
+      setError('Select a result template first')
+      return
+    }
+    setValues((current) => ({ ...current, [selectedResultId]: template.body }))
+    setError(null)
+  }
+
+  async function showReport(billNo?: string) {
+    const billId = order?.bill_id || activeBill
+    if (!billNo && !billId) {
+      setError('Select a pathology bill first')
+      return
+    }
+    setError(null)
+    try {
+      const path = billNo
+        ? `/hospital/reports/pathology-report/by-no/${encodeURIComponent(billNo)}/html`
+        : `/hospital/reports/pathology-report/${billId}/html`
+      await openHospitalReport(path)
+    } catch (e) {
+      setError(errMsg(e))
+    }
+  }
+
   return (
-    <div className="hms-page">
+    <div className="hms-page hms-pathology-page">
       <h1>Pathology Work List</h1>
       <div className="hint">Pick a bill to enter results, then authorize the report.</div>
-      {error && <div className="hms-error">{error}</div>}
-      {ok && <div className="hms-ok">{ok}</div>}
+      {!order && error && <div className="hms-error">{error}</div>}
+      {!order && ok && <div className="hms-ok">{ok}</div>}
 
       <div className="hms-toolbar">
         <label>Bill Date</label>
@@ -142,8 +240,15 @@ export function PathologyWorkListPage() {
         <button className="hms-btn" type="button" onClick={() => setDate('')}>All dates</button>
         <button className="hms-btn" type="button" onClick={() => void loadList().catch((e) => setError(errMsg(e)))}>Refresh</button>
       </div>
+      <div className="hms-actions" style={{ marginTop: 0, marginBottom: 8 }}>
+        <button className="hms-btn hms-btn-primary" type="button" onClick={() => navigate('/pathology_bill')}>New Bill</button>
+        <button className="hms-btn" type="button" disabled={!activeBill} onClick={() => activeBill && void openBill(activeBill)}>Enter Results</button>
+        <button className="hms-btn" type="button" disabled={!activeBill || authorized} onClick={() => void authorize()}>Mark Report Ready</button>
+        <button className="hms-btn" type="button" disabled={!activeBill} onClick={() => void showReport()}>Preview Report</button>
+        <button className="hms-btn" type="button" disabled={!activeBill} onClick={() => void showReport()}>Print Report</button>
+      </div>
 
-      <div className="hms-table-wrap" style={{ marginBottom: 10 }}>
+      <div className="hms-table-wrap" style={{ marginBottom: 10, maxHeight: 'calc(100vh - 370px)' }}>
         <table className="hms-table">
           <thead>
             <tr>
@@ -184,57 +289,95 @@ export function PathologyWorkListPage() {
       </div>
 
       {order && (
-        <div className="hms-box">
-          <div className="hms-box-title">
-            Result Entry — {order.bill_no} / {order.patient_name} ({order.status})
-          </div>
-          <div className="hms-table-wrap" style={{ marginTop: 4, maxHeight: 420 }}>
-            <table className="hms-table">
-              <thead>
-                <tr>
-                  <th>Panel / Test</th>
-                  <th>Parameter</th>
-                  <th style={{ width: 180 }}>Result</th>
-                  <th>Unit</th>
-                  <th>Reference Range</th>
-                  <th>Method</th>
-                  <th>Flag</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.results.map((r) => (
-                  <tr key={r.id} style={{ cursor: 'default' }}>
-                    <td>{r.panel_name || r.service_name}</td>
-                    <td>{r.parameter_name}</td>
-                    <td>
-                      <input
-                        className="hms-field"
-                        disabled={authorized}
-                        value={values[r.id] ?? ''}
-                        style={r.is_abnormal ? { color: '#b91c1c', fontWeight: 700 } : undefined}
-                        onChange={(e) => setValues((p) => ({ ...p, [r.id]: e.target.value }))}
-                      />
-                    </td>
-                    <td>{r.unit_name}</td>
-                    <td>{r.reference_range_text}</td>
-                    <td>{r.method}</td>
-                    <td>{r.is_abnormal ? 'Abnormal' : ''}</td>
+        <div className="hms-worklist-modal-backdrop">
+          <section className="hms-worklist-modal" role="dialog" aria-modal="true" aria-labelledby="pathology-results-title">
+            <header className="hms-worklist-modal-title">
+              <strong id="pathology-results-title">Enter Results — {order.bill_no || activeBill} ({order.status})</strong>
+              <button
+                type="button"
+                className="hms-worklist-modal-close"
+                aria-label="Close result entry"
+                onClick={() => { setOrder(null); setSelectedResultId('') }}
+              >
+                ×
+              </button>
+            </header>
+            {error && <div className="hms-error">{error}</div>}
+            {ok && <div className="hms-ok">{ok}</div>}
+            <div className="hms-worklist-order-meta">
+              <div><strong>Patient</strong><span>{order.patient_name || '—'}</span></div>
+              <div><strong>Sample No</strong><span>{order.sample_no || '—'}</span></div>
+              <div><strong>Status</strong><span>{order.status.replace(/_/g, ' ')}</span></div>
+            </div>
+            <div className="hms-worklist-template-row">
+              <label htmlFor="pathology-result-template">Custom Template</label>
+              <select
+                id="pathology-result-template"
+                className="hms-field"
+                value={selectedTemplateId}
+                disabled={authorized || !templates.length}
+                onChange={(e) => setSelectedTemplateId(e.target.value)}
+              >
+                <option value="">— Select template —</option>
+                {templates.map((template) => <option key={template.id} value={template.id}>{template.code} — {template.name}</option>)}
+              </select>
+              <button className="hms-btn" type="button" disabled={authorized || !selectedTemplateId} onClick={applyTemplate}>
+                Apply to Selected Row
+              </button>
+            </div>
+            <div className="hms-worklist-results">
+              <table className="hms-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 40 }} />
+                    <th>Test / Parameter</th>
+                    <th style={{ width: 190 }}>Result</th>
+                    <th>Unit</th>
+                    <th>Ref. Range</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="hms-actions">
-            <button className="hms-btn hms-btn-primary" type="button" disabled={busy || authorized} onClick={() => void saveResults()}>
-              Save Results
-            </button>
-            <button className="hms-btn" type="button" disabled={busy || authorized} onClick={() => void authorize()}>
-              Authorize
-            </button>
-            <button className="hms-btn" type="button" onClick={() => { setOrder(null); setActiveBill('') }}>
-              Close
-            </button>
-          </div>
+                </thead>
+                <tbody>
+                  {order.results.map((r, index) => {
+                    const testName = r.panel_name || r.service_name || ''
+                    const resultName = r.parameter_name ? `${testName} — ${r.parameter_name}` : testName
+                    return (
+                      <tr key={r.id} className={r.id === selectedResultId ? 'active' : ''} onClick={() => setSelectedResultId(r.id)}>
+                        <td>{index + 1}</td>
+                        <td>{resultName}</td>
+                        <td>
+                          <input
+                            className="hms-field"
+                            disabled={authorized}
+                            value={values[r.id] ?? ''}
+                            style={r.is_abnormal ? { color: '#b91c1c', fontWeight: 700 } : undefined}
+                            onChange={(e) => setValues((p) => ({ ...p, [r.id]: e.target.value }))}
+                            onClick={(e) => { e.stopPropagation(); setSelectedResultId(r.id) }}
+                          />
+                        </td>
+                        <td>{r.unit_name}</td>
+                        <td>{r.reference_range_text}</td>
+                        <td>{r.status}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <footer className="hms-worklist-modal-footer">
+              <button className="hms-btn hms-btn-primary" type="button" disabled={busy || authorized} onClick={() => void saveResults()}>
+                {busy ? 'Saving…' : 'Save'}
+              </button>
+              {printReadyBillNo && printReadyBillNo === order.bill_no && (
+                <button className="hms-btn" type="button" disabled={busy} onClick={() => void showReport(printReadyBillNo)}>
+                  Print {printReadyBillNo}
+                </button>
+              )}
+              <button className="hms-btn" type="button" onClick={() => { setOrder(null); setSelectedResultId('') }}>
+                Close
+              </button>
+            </footer>
+          </section>
         </div>
       )}
     </div>

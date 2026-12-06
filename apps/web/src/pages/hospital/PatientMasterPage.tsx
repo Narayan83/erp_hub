@@ -454,6 +454,9 @@ export function PatientMasterPage() {
                   ['contact_address4', 'District/Address4'],
                   ['contact_address5', 'Pin Code'],
                   ['aadhar_no', 'Aadhar No'],
+                  ['phone', 'Phone Number'],
+                  ['mobile', 'Mobile'],
+                  ['mobile2', 'Mobile2'],
                 ] as const
               ).map(([key, label]) => (
                 <div className="hms-field-wrap" key={key}>
@@ -504,18 +507,6 @@ export function PatientMasterPage() {
                 <div className="hms-field-wrap">
                   <label>Remarks</label>
                   <input className="hms-field" disabled={locked} value={form.remarks} onChange={(e) => setField('remarks', e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Phone</label>
-                  <input className="hms-field" disabled={locked} value={form.phone} onChange={(e) => setField('phone', e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Mobile</label>
-                  <input className="hms-field" disabled={locked} value={form.mobile} onChange={(e) => setField('mobile', e.target.value)} />
-                </div>
-                <div className="hms-field-wrap">
-                  <label>Mobile2</label>
-                  <input className="hms-field" disabled={locked} value={form.mobile2} onChange={(e) => setField('mobile2', e.target.value)} />
                 </div>
                 <div className="hms-field-wrap">
                   <label>Scheme</label>

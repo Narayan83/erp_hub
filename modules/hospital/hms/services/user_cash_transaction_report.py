@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -49,6 +49,7 @@ class _CashRow:
     payment_mode_name: str
     amount: Decimal
     entry_date: date
+    is_cancelled: bool = False
 
     @property
     def is_debit(self) -> bool:
@@ -56,6 +57,8 @@ class _CashRow:
 
     @property
     def signed_amount(self) -> Decimal:
+        if self.is_cancelled:
+            return Decimal("0")
         return -self.amount if self.is_debit else self.amount
 
 
@@ -100,10 +103,14 @@ class UserCashTransactionReportService:
                             amount=row.amount,
                             bill_date=row.entry_date,
                             is_debit=row.is_debit,
+                            is_cancelled=row.is_cancelled,
                         )
                         for row in mode_rows
                     ],
-                    subtotal=sum((row.amount for row in mode_rows), Decimal("0")),
+                    subtotal=sum(
+                        (row.amount for row in mode_rows if not row.is_cancelled),
+                        Decimal("0"),
+                    ),
                 )
             )
         return payment_groups
@@ -123,12 +130,20 @@ class UserCashTransactionReportService:
     ) -> list[_CashRow]:
         stmt = (
             select(OpdBill, OpdBillPayment)
-            .join(OpdBillPayment, OpdBillPayment.bill_id == OpdBill.id)
+            .outerjoin(
+                OpdBillPayment,
+                and_(
+                    OpdBillPayment.bill_id == OpdBill.id,
+                    or_(
+                        and_(OpdBill.is_active.is_(True), OpdBillPayment.is_active.is_(True)),
+                        OpdBill.status == "cancelled",
+                    ),
+                ),
+            )
             .options(selectinload(OpdBill.patient), selectinload(OpdBillPayment.payment_mode))
             .where(
-                OpdBill.is_active.is_(True),
+                or_(OpdBill.is_active.is_(True), OpdBill.status == "cancelled"),
                 self._user_filter(OpdBill.created_by_user_id, user_ids),
-                OpdBillPayment.is_active.is_(True),
             )
         )
         if from_date:
@@ -143,8 +158,12 @@ class UserCashTransactionReportService:
         for bill, payment in result.all():
             if not bill.created_by_user_id:
                 continue
-            seen_bills_with_payments.add(bill.id)
+            if payment is not None:
+                seen_bills_with_payments.add(bill.id)
             patient = bill.patient
+            is_cancelled = bill.status == "cancelled"
+            if payment is None:
+                continue
             rows.append(
                 _CashRow(
                     section="OPD",
@@ -160,6 +179,7 @@ class UserCashTransactionReportService:
                     payment_mode_name=payment.payment_mode.name if payment.payment_mode else "—",
                     amount=Decimal(str(payment.amount)),
                     entry_date=bill.bill_date,
+                    is_cancelled=is_cancelled,
                 )
             )
 
@@ -167,7 +187,7 @@ class UserCashTransactionReportService:
             select(OpdBill)
             .options(selectinload(OpdBill.patient), selectinload(OpdBill.payment_mode))
             .where(
-                OpdBill.is_active.is_(True),
+                or_(OpdBill.is_active.is_(True), OpdBill.status == "cancelled"),
                 self._user_filter(OpdBill.created_by_user_id, user_ids),
             )
         )
@@ -195,6 +215,7 @@ class UserCashTransactionReportService:
                     payment_mode_name=bill.payment_mode.name if bill.payment_mode else "—",
                     amount=Decimal(str(bill.net_amount)),
                     entry_date=bill.bill_date,
+                    is_cancelled=bill.status == "cancelled",
                 )
             )
         return rows
@@ -207,12 +228,20 @@ class UserCashTransactionReportService:
     ) -> list[_CashRow]:
         stmt = (
             select(IpdBill, IpdBillPayment)
-            .join(IpdBillPayment, IpdBillPayment.bill_id == IpdBill.id)
+            .outerjoin(
+                IpdBillPayment,
+                and_(
+                    IpdBillPayment.bill_id == IpdBill.id,
+                    or_(
+                        and_(IpdBill.is_active.is_(True), IpdBillPayment.is_active.is_(True)),
+                        IpdBill.status == "cancelled",
+                    ),
+                ),
+            )
             .options(selectinload(IpdBill.patient), selectinload(IpdBillPayment.payment_mode))
             .where(
-                IpdBill.is_active.is_(True),
+                or_(IpdBill.is_active.is_(True), IpdBill.status == "cancelled"),
                 self._user_filter(IpdBill.created_by_user_id, user_ids),
-                IpdBillPayment.is_active.is_(True),
             )
         )
         if from_date:
@@ -227,8 +256,12 @@ class UserCashTransactionReportService:
         for bill, payment in result.all():
             if not bill.created_by_user_id:
                 continue
-            seen_bills_with_payments.add(bill.id)
+            if payment is not None:
+                seen_bills_with_payments.add(bill.id)
             patient = bill.patient
+            is_cancelled = bill.status == "cancelled"
+            if payment is None:
+                continue
             rows.append(
                 _CashRow(
                     section="IPD",
@@ -244,6 +277,7 @@ class UserCashTransactionReportService:
                     payment_mode_name=payment.payment_mode.name if payment.payment_mode else "—",
                     amount=Decimal(str(payment.amount)),
                     entry_date=bill.bill_date,
+                    is_cancelled=is_cancelled,
                 )
             )
 
@@ -251,7 +285,7 @@ class UserCashTransactionReportService:
             select(IpdBill)
             .options(selectinload(IpdBill.patient), selectinload(IpdBill.payment_mode))
             .where(
-                IpdBill.is_active.is_(True),
+                or_(IpdBill.is_active.is_(True), IpdBill.status == "cancelled"),
                 self._user_filter(IpdBill.created_by_user_id, user_ids),
             )
         )
@@ -279,6 +313,7 @@ class UserCashTransactionReportService:
                     payment_mode_name=bill.payment_mode.name if bill.payment_mode else "—",
                     amount=Decimal(str(bill.net_amount)),
                     entry_date=bill.bill_date,
+                    is_cancelled=bill.status == "cancelled",
                 )
             )
         return rows
@@ -293,7 +328,7 @@ class UserCashTransactionReportService:
             select(PathologyBill)
             .options(selectinload(PathologyBill.patient), selectinload(PathologyBill.payment_mode))
             .where(
-                PathologyBill.is_active.is_(True),
+                or_(PathologyBill.is_active.is_(True), PathologyBill.status == "cancelled"),
                 self._user_filter(PathologyBill.created_by_user_id, user_ids),
             )
         )
@@ -324,6 +359,7 @@ class UserCashTransactionReportService:
                     payment_mode_name=bill.payment_mode.name if bill.payment_mode else "—",
                     amount=Decimal(str(bill.net_amount)),
                     entry_date=bill.bill_date,
+                    is_cancelled=bill.status == "cancelled",
                 )
             )
         return rows
@@ -518,15 +554,25 @@ class UserCashTransactionReportService:
                 row.amount
                 for row in rows
                 if row.section not in UserCashTransactionReportService.VOUCHER_SECTIONS
+                and not row.is_cancelled
             ),
             Decimal("0"),
         )
         advances = sum(
-            (row.amount for row in rows if row.section in (ADVANCE_SECTION, RECEIPT_SECTION)),
+            (
+                row.amount
+                for row in rows
+                if row.section in (ADVANCE_SECTION, RECEIPT_SECTION) and not row.is_cancelled
+            ),
             Decimal("0"),
         )
         payments = sum(
-            (row.amount for row in rows if row.section == PAYMENT_SECTION), Decimal("0")
+            (
+                row.amount
+                for row in rows
+                if row.section == PAYMENT_SECTION and not row.is_cancelled
+            ),
+            Decimal("0"),
         )
         return bills, advances, payments
 

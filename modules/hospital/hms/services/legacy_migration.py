@@ -11,7 +11,7 @@ Default table mappings follow the old software:
   rcd      → patient_documents (MRK IS NULL)
   cshYYYY  → cashbook_vouchers (+ lines)
   trnYYYY  → opd_bills (SW=1) / ipd bills (SW=2)
-  pservice/pprmtr → pathology masters (optional; often already imported)
+  pservice → pathology services; pservice/pprmtr → full pathology masters
   pservice RNG / minrng / maxrng → pathology_normal_ranges
   cmaster SW='UN' → pathology_units (MRK IS NULL)
 """
@@ -146,6 +146,17 @@ DEFAULT_MAPPINGS: list[dict[str, Any]] = [
         "notes": "CD → service code PS{cd}.",
     },
     {
+        "key": "pathology_services",
+        "label": "Pathology Services",
+        "legacy_table": "pservice",
+        "target_tables": ["patient_service_masters"],
+        "source_filter": "MRK IS NULL",
+        "filter_note": "MRK IS NULL",
+        "default_selected": True,
+        "group": "Pathology",
+        "notes": "CD → service code P{cd}; CNAME → service name; RATE → price.",
+    },
+    {
         "key": "pathology_units",
         "label": "Pathology Units",
         "legacy_table": PATHOLOGY_UNIT_TABLE,
@@ -228,6 +239,7 @@ MIGRATE_ORDER = [
     "doctors",
     "patients",
     "services",
+    "pathology_services",
     "pathology_units",
     "pathology",
     "pathology_ranges",
@@ -1949,30 +1961,7 @@ async def _migrate_pathology(
         session, unit_rows, quiet=True
     )
 
-    # ensure LAB category
-    cat = await session.execute(
-        text(
-            "SELECT id FROM service_groups "
-            "WHERE UPPER(code) = 'LAB' OR UPPER(name) LIKE 'LAB%%' LIMIT 1"
-        )
-    )
-    lab_cat = cat.scalar()
-    if not lab_cat:
-        lab_cat = str(uuid4())
-        await session.execute(
-            text(
-                """
-                INSERT INTO service_groups (id, code, name, sort_order, is_active, created_at, updated_at)
-                VALUES (:id, 'LAB', 'Laboratory', 90, true, NOW(), NOW())
-                ON CONFLICT (code) DO NOTHING
-                """
-            ),
-            {"id": lab_cat},
-        )
-        cat2 = await session.execute(
-            text("SELECT id FROM service_groups WHERE UPPER(code) = 'LAB' LIMIT 1")
-        )
-        lab_cat = cat2.scalar() or lab_cat
+    lab_cat = await _ensure_lab_service_group(session)
 
     ctx = dict(_table_ctx.get() or {})
     await _emit_progress(
@@ -1984,13 +1973,85 @@ async def _migrate_pathology(
         }
     )
 
+    imported, _ = await _upsert_pathology_services(session, rows, str(lab_cat))
+    tests_updated = await _attach_units_to_lab_tests(session, rows, unit_by_cd)
+    ranges = await _migrate_reference_ranges(session, rows, quiet=True)
+    return {
+        "imported": imported,
+        "source_rows": len(rows),
+        "units_imported": units_imported,
+        "tests_updated": tests_updated,
+        "ranges_inserted": ranges.get("ranges_inserted", 0),
+        "message": (
+            f"Upserted {imported} lab service(s) from pservice and "
+            f"{units_imported} unit(s) from cmaster (MRK IS NULL AND SW='UN'). "
+            f"Set the unit on {tests_updated} lab test(s). "
+            f"{ranges.get('message', '')}"
+        ),
+        "replace_requested": replace,
+    }
+
+
+def _pathology_service_payload(
+    row: dict[str, Any], group_id: str
+) -> dict[str, Any] | None:
+    cd = _parse_int(row.get("CD"))
+    if cd <= 0:
+        return None
+    active = str(row.get("STATUS") or "Y").strip().upper() in {"", "Y", "YES", "1"}
+    rate = _parse_decimal(row.get("RATE"))
+    return {
+        "id": str(uuid4()),
+        "code": f"P{cd}",
+        "name": _clip(row.get("CNAME"), 200) or f"Lab {cd}",
+        "rate": rate,
+        "active": active,
+        "group_id": group_id,
+    }
+
+
+async def _ensure_lab_service_group(session: AsyncSession) -> str:
+    result = await session.execute(
+        text("SELECT id FROM service_groups WHERE code = 'LAB' LIMIT 1")
+    )
+    lab_group_id = result.scalar()
+    if lab_group_id:
+        return str(lab_group_id)
+
+    lab_group_id = str(uuid4())
+    await session.execute(
+        text(
+            """
+            INSERT INTO service_groups (id, code, name, sort_order, is_active, created_at, updated_at)
+            VALUES (:id, 'LAB', 'Laboratory', 90, true, NOW(), NOW())
+            ON CONFLICT (code) DO NOTHING
+            """
+        ),
+        {"id": lab_group_id},
+    )
+    result = await session.execute(
+        text("SELECT id FROM service_groups WHERE code = 'LAB' LIMIT 1")
+    )
+    persisted_group_id = result.scalar()
+    if not persisted_group_id:
+        raise RuntimeError("Unable to create the LAB service group for pathology import")
+    return str(persisted_group_id)
+
+
+async def _upsert_pathology_services(
+    session: AsyncSession,
+    rows: list[dict[str, Any]],
+    group_id: str,
+) -> tuple[int, int]:
     imported = 0
+    skipped = 0
     tick = _RowTicker(len(rows))
     for row in rows:
-        cd = _parse_int(row.get("CD"))
-        code = f"P{cd}"
-        rate = _parse_decimal(row.get("RATE"))
-        status = str(row.get("STATUS") or "Y").strip().upper()
+        payload = _pathology_service_payload(row, group_id)
+        if payload is None:
+            skipped += 1
+            await tick(imported=imported, skipped=skipped)
+            continue
         await session.execute(
             text(
                 """
@@ -2007,35 +2068,29 @@ async def _migrate_pathology(
                     name = EXCLUDED.name,
                     rate = EXCLUDED.rate,
                     service_charge = EXCLUDED.service_charge,
+                    is_service_active = EXCLUDED.is_service_active,
+                    group_id = EXCLUDED.group_id,
                     updated_at = NOW()
                 """
             ),
-            {
-                "id": str(uuid4()),
-                "code": code,
-                "name": _clip(row.get("CNAME"), 200) or f"Lab {cd}",
-                "rate": rate,
-                "active": status in {"", "Y", "YES", "1"},
-                "group_id": str(lab_cat),
-            },
+            payload,
         )
         imported += 1
-        await tick(imported=imported)
-    tests_updated = await _attach_units_to_lab_tests(session, rows, unit_by_cd)
-    ranges = await _migrate_reference_ranges(session, rows, quiet=True)
+        await tick(imported=imported, skipped=skipped)
+    return imported, skipped
+
+
+async def _migrate_pathology_services(
+    session: AsyncSession,
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    lab_group_id = await _ensure_lab_service_group(session)
+    imported, skipped = await _upsert_pathology_services(session, rows, lab_group_id)
     return {
         "imported": imported,
+        "skipped": skipped,
         "source_rows": len(rows),
-        "units_imported": units_imported,
-        "tests_updated": tests_updated,
-        "ranges_inserted": ranges.get("ranges_inserted", 0),
-        "message": (
-            f"Upserted {imported} lab service(s) from pservice and "
-            f"{units_imported} unit(s) from cmaster (MRK IS NULL AND SW='UN'). "
-            f"Set the unit on {tests_updated} lab test(s). "
-            f"{ranges.get('message', '')}"
-        ),
-        "replace_requested": replace,
+        "message": f"Imported {imported} pathology service(s) from pservice.",
     }
 
 
@@ -2257,6 +2312,8 @@ async def _run_migration(
                                 result = await _migrate_patients(session, rows, lookups, replace_existing)
                             elif key == "services":
                                 result = await _migrate_services(session, rows, lookups, replace_existing)
+                            elif key == "pathology_services":
+                                result = await _migrate_pathology_services(session, rows)
                             elif key == "opd_ipd_bills":
                                 result = await _migrate_bills(session, rows, lookups, replace_existing)
                             elif key == "cashbook":

@@ -119,6 +119,8 @@ class OpdBillSummaryRead(BaseModel):
     id: str
     bill_no: str
     bill_date: date
+    patient_no: str | None = None
+    patient_name: str | None = None
     doctor_name: str | None = None
     department_name: str | None = None
     net_amount: Decimal

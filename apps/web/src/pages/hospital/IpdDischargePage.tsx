@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { listAll } from './billing/paged'
 import { openHospitalReport } from './billing/report'
-import { ResizableScrollTable } from './billing/ResizableScrollTable'
+import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
 import { readRememberedPatient } from './shared/rememberedPatient'
 import {
@@ -38,7 +38,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   const [admission, setAdmission] = useState<Admission | null>(null)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [wards, setWards] = useState<Ward[]>([])
-  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
+  const [categories, setCategories] = useState<Array<{ id: string; code?: string | null; name: string }>>([])
   const [payModes, setPayModes] = useState<PayMode[]>([])
   const [catalogAll, setCatalogAll] = useState<CatalogService[]>([])
   const [catalogRows, setCatalogRows] = useState<CatalogRow[]>([])
@@ -101,13 +101,36 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
         api.get<Ward[]>('/hospital/wards'),
         api.get<CatalogService[]>('/hospital/ipd-discharge/catalog/services'),
         api.get<PayMode[]>('/hospital/payment-modes').catch(() => api.get<PayMode[]>('/accounts/payment-modes')),
-        api.get<Array<{ id: string; name: string }>>('/hospital/service-groups'),
+        api.get<Array<{ id: string; code?: string | null; name: string }>>('/hospital/service-groups'),
       ])
       setDoctors(docs)
       setWards(w || [])
-      setCatalogAll(services || [])
+      const pathologyGroupIds = new Set(
+        (cats || [])
+          .filter(
+            (group) =>
+              group.code?.trim().toUpperCase() === 'LAB' ||
+              ['lab', 'laboratory', 'pathology'].includes(group.name.trim().toLowerCase()),
+          )
+          .map((group) => group.id),
+      )
+      setCatalogAll(
+        (services || []).filter(
+          (service) =>
+            !pathologyGroupIds.has(service.group_id || '') &&
+            !['lab', 'laboratory', 'pathology'].includes(
+              (service.group_name || '').trim().toLowerCase(),
+            ),
+        ),
+      )
       setPayModes(pms || [])
-      setCategories(cats || [])
+      setCategories(
+        (cats || []).filter(
+          (group) =>
+            group.code?.trim().toUpperCase() !== 'LAB' &&
+            !['lab', 'laboratory', 'pathology'].includes(group.name.trim().toLowerCase()),
+        ),
+      )
       const initPay: PayAmount = {}
       for (const m of pms || []) initPay[m.id] = { amount: '', document_no: '' }
       setPayAmounts(initPay)
@@ -395,7 +418,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     <div className="hms-bill-page">
       {error && <div className="hms-error">{error}</div>}
 
-      <div className="hms-bill-split">
+      <ResizableBillSplit>
         <aside className="hms-bill-left">
           <div className="hms-box">
             <div className="hms-box-title">Patient</div>
@@ -745,7 +768,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
             </span>
           </div>
         </section>
-      </div>
+      </ResizableBillSplit>
       <input className="hms-status" readOnly value={status} />
     </div>
   )

@@ -126,6 +126,7 @@ export function CancelBillPage() {
           <tr>
             <th>Bill No</th>
             <th>Date</th>
+            <th>Patient</th>
             <th>Doctor</th>
             <th className="text-end">Net</th>
           </tr>
@@ -139,6 +140,7 @@ export function CancelBillPage() {
             >
               <td>{r.bill_no}</td>
               <td>{r.bill_date}</td>
+              <td>{r.patient_name || '—'}</td>
               <td>{r.doctor_name}</td>
               <td className="text-end">{money(r.net_amount).toFixed(2)}</td>
             </tr>

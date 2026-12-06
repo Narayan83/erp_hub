@@ -9,6 +9,8 @@ from sqlalchemy.orm import selectinload
 from modules.hospital.hms.models.doctor import Doctor
 from modules.hospital.hms.models.ipd_admission import IpdAdmission
 from modules.hospital.hms.models.ipd_bill import IpdBill, IpdBillLine
+from modules.hospital.hms.models.pathology_parameter import PathologyServiceParameter
+from modules.hospital.hms.models.pathology_service_member import PathologyServiceMember
 from modules.hospital.hms.models.ward import Ward
 from modules.hospital.hms.models.patient_service_master import PatientServiceMaster
 from modules.hospital.hms.models.service_group import ServiceGroup
@@ -165,6 +167,20 @@ class IpdDischargeService:
             or_(
                 PatientServiceMaster.group_id.is_(None),
                 PatientServiceMaster.group_id.notin_(lab_group_ids),
+            )
+        )
+        stmt = stmt.where(
+            PatientServiceMaster.id.notin_(
+                select(PathologyServiceParameter.service_id).where(
+                    PathologyServiceParameter.is_active.is_(True)
+                )
+            )
+        )
+        stmt = stmt.where(
+            PatientServiceMaster.id.notin_(
+                select(PathologyServiceMember.bundle_service_id).where(
+                    PathologyServiceMember.is_active.is_(True)
+                )
             )
         )
         if group_id:

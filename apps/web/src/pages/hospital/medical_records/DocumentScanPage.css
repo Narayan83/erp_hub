@@ -1,0 +1,319 @@
+.document-scan-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  height: calc(100vh - 96px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.document-scan-page > h1 {
+  flex: 0 0 auto;
+  margin: 0 0 2px;
+  color: #0f766e;
+}
+
+.document-scan-page .hms-error {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.document-scan-scanner-row,
+.document-scan-patient-row {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.document-scan-scanner-row strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.document-scan-patient-row {
+  grid-template-columns: auto minmax(120px, 1fr) auto auto minmax(120px, 2fr);
+}
+
+.document-scan-patient-row label {
+  white-space: nowrap;
+}
+
+.document-scan-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.document-scan-hidden-input {
+  display: none;
+}
+
+.document-scan-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.document-scan-actions .hms-btn {
+  white-space: nowrap;
+}
+
+.document-scan-status {
+  flex: 0 0 auto;
+  min-height: 16px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.document-scan-split {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(260px, 32%) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.document-scan-list,
+.document-scan-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.document-scan-section-title,
+.document-scan-preview-heading {
+  display: flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.document-scan-section-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.document-scan-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #94a3b8;
+  background: #fff;
+}
+
+.document-scan-table-wrap .hms-table {
+  min-width: 620px;
+}
+
+.document-scan-table-wrap .hms-table th,
+.document-scan-table-wrap .hms-table td {
+  height: 28px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.document-scan-table-wrap .hms-table th:first-child,
+.document-scan-table-wrap .hms-table td:first-child {
+  width: 58px;
+  text-align: center;
+}
+
+.document-scan-table-wrap .hms-table td {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.document-scan-table-wrap .hms-table tbody tr {
+  user-select: none;
+}
+
+.document-scan-table-wrap .hms-table tbody tr.document-scan-history-row:not(.active) {
+  background: #f1f5f9;
+}
+
+.document-scan-no-rows {
+  padding: 10px;
+  color: #64748b;
+}
+
+.document-scan-preview-heading {
+  flex-basis: 34px;
+}
+
+.document-scan-preview-content {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  border: 1px solid #94a3b8;
+  background: #a3a3a3;
+}
+
+.document-scan-preview-empty {
+  padding: 16px;
+  color: #fff;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.document-scan-preview-frame,
+.document-scan-preview-image {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  background: #a3a3a3;
+}
+
+.document-scan-modal-backdrop {
+  position: fixed;
+  z-index: 2100;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(15 23 42 / 45%);
+}
+
+.document-scan-modal,
+.document-scan-view-all {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border: 1px solid #94a3b8;
+  background: #f1f5f9;
+  box-shadow: 0 12px 36px rgb(15 23 42 / 30%);
+}
+
+.document-scan-modal {
+  padding: 16px;
+}
+
+.document-scan-modal h2,
+.document-scan-view-all h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+}
+
+.document-scan-modal p {
+  margin: 12px 0;
+  font-size: 13px;
+}
+
+.document-scan-scanner-field {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.document-scan-scanner-field label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.document-scan-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.document-scan-view-all {
+  display: flex;
+  width: min(1100px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
+  flex-direction: column;
+}
+
+.document-scan-view-all > header {
+  display: flex;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #94a3b8;
+}
+
+.document-scan-view-all-list {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px;
+}
+
+.document-scan-view-all-list button {
+  max-width: 220px;
+  overflow: hidden;
+  border: 1px solid #94a3b8;
+  background: #fff;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-scan-view-all-list button.active {
+  border-color: #2563eb;
+  background: #dbeafe;
+}
+
+.document-scan-view-all-preview {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+  overflow: auto;
+  background: #a3a3a3;
+}
+
+@media (max-width: 760px) {
+  .document-scan-page {
+    height: auto;
+    min-height: calc(100vh - 96px);
+    overflow: visible;
+  }
+
+  .document-scan-patient-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .document-scan-patient-row label:nth-of-type(2) {
+    grid-column: 1;
+  }
+
+  .document-scan-patient-row input:last-child {
+    grid-column: 2 / -1;
+  }
+
+  .document-scan-split {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-scan-table-wrap {
+    min-height: 240px;
+    max-height: 40vh;
+  }
+
+  .document-scan-preview-content {
+    min-height: 320px;
+  }
+}

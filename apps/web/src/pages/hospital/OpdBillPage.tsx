@@ -3,7 +3,7 @@ import { api } from '../../api/client'
 import { listAll } from './billing/paged'
 import { HospitalPrintPreview, opdBillPrintJob, type HospitalPrintJob } from './billing/HospitalPrintPreview'
 import { openHospitalReport } from './billing/report'
-import { ResizableScrollTable } from './billing/ResizableScrollTable'
+import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
 import { readRememberedPatient } from './shared/rememberedPatient'
 import {
@@ -429,7 +429,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     <div className="hms-bill-page">
       {error && <div className="hms-error">{error}</div>}
 
-      <div className="hms-bill-split">
+      <ResizableBillSplit>
         <aside className="hms-bill-left">
           <div className="hms-box">
             <div className="hms-box-title">Patient</div>
@@ -841,7 +841,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
             </span>
           </div>
         </section>
-      </div>
+      </ResizableBillSplit>
       <input className="hms-status" readOnly value={status} />
       {printJob ? <HospitalPrintPreview job={printJob} onClose={() => setPrintJob(null)} /> : null}
     </div>

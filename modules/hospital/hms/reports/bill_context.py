@@ -718,6 +718,7 @@ def build_pathology_report_context(
 
     base.update(
         {
+            "bill_title": "Laboratory Investigation Report",
             "report_title": "Laboratory Investigation Report",
             "report_date": base["bill_date"],
             "sample_date": sample_date,
@@ -725,6 +726,17 @@ def build_pathology_report_context(
             "order_status": (order_status or "billed").replace("_", " ").title(),
             "tests": tests,
             "test_groups": groups,
+            "lines": [
+                {
+                    "sr": index,
+                    "panel_name": test.get("panel_name") or "",
+                    "name": test.get("name") or "",
+                    "result": test.get("result") or "",
+                    "unit": test.get("unit") or "",
+                    "reference_range": test.get("reference_range") or "",
+                }
+                for index, test in enumerate(tests, start=1)
+            ],
             "report_layout": _pathology_report_layout(bill, print_layout_options),
         }
     )

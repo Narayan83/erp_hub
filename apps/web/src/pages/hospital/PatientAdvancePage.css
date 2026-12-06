@@ -1,0 +1,218 @@
+.patient-advance-page {
+  --hms-field-h: 30px;
+  font-size: 11px;
+}
+
+.patient-advance-header,
+.patient-advance-list-heading,
+.patient-advance-selected,
+.patient-advance-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.patient-advance-header {
+  margin-bottom: 10px;
+}
+
+.patient-advance-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.patient-advance-page h1 {
+  margin-bottom: 2px;
+  font-size: 17px;
+}
+
+.patient-advance-page h2 {
+  margin: 0 0 8px;
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.patient-advance-card {
+  margin-bottom: 9px;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+
+.patient-advance-balance {
+  min-width: 150px;
+  padding: 7px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 5px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  text-align: right;
+}
+
+.patient-advance-balance span,
+.patient-advance-balance strong {
+  display: block;
+}
+
+.patient-advance-balance span {
+  font-size: 10px;
+}
+
+.patient-advance-balance strong {
+  font-size: 16px;
+}
+
+.patient-advance-patient-grid,
+.patient-advance-collect-grid,
+.patient-advance-filter-grid {
+  display: grid;
+  gap: 8px;
+  align-items: end;
+}
+
+.patient-advance-patient-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.patient-advance-collect-grid {
+  grid-template-columns: 1fr 1.2fr 0.8fr 1.3fr auto;
+}
+
+.patient-advance-filter-grid {
+  grid-template-columns: 160px 160px auto minmax(200px, 1fr);
+  margin-bottom: 8px;
+}
+
+.patient-advance-patient-grid form,
+.patient-advance-collect-grid label,
+.patient-advance-filter-grid label {
+  min-width: 0;
+}
+
+.patient-advance-patient-grid label,
+.patient-advance-collect-grid label span,
+.patient-advance-filter-grid label span {
+  display: block;
+  margin-bottom: 3px;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.patient-advance-inline {
+  display: flex;
+  gap: 5px;
+}
+
+.patient-advance-inline .hms-field {
+  min-width: 0;
+}
+
+.patient-advance-inline .hms-btn {
+  flex: 0 0 auto;
+}
+
+.patient-advance-selected {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.patient-advance-matches {
+  display: grid;
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+}
+
+.patient-advance-matches button {
+  display: flex;
+  gap: 12px;
+  padding: 5px 8px;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  text-align: left;
+  font-size: 11px;
+}
+
+.patient-advance-matches button:hover {
+  background: #eff6ff;
+}
+
+.patient-advance-list-heading span,
+.patient-advance-filter-grid small,
+.patient-advance-pagination {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.patient-advance-table-wrap {
+  max-height: 350px;
+}
+
+.patient-advance-table-wrap .hms-table {
+  font-size: 10px;
+}
+
+.patient-advance-table-wrap .hms-table th,
+.patient-advance-table-wrap .hms-table td {
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.patient-advance-table-wrap .hms-table td:nth-child(7) {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.patient-advance-receipt-btn {
+  height: 24px;
+  padding: 1px 8px;
+  font-size: 10px;
+}
+
+.patient-advance-empty {
+  padding: 14px !important;
+  color: #64748b;
+  text-align: center;
+}
+
+.patient-advance-pagination {
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .patient-advance-collect-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .patient-advance-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .patient-advance-header,
+  .patient-advance-selected {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .patient-advance-patient-grid,
+  .patient-advance-collect-grid,
+  .patient-advance-filter-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -12,6 +12,164 @@
   font-size: 12px;
   color: #0f172a;
 }
+.hms-pathology-page > h1 {
+  display: none;
+}
+.hms-pathology-page {
+  container-name: pathology;
+  container-type: inline-size;
+  height: calc(100vh - 96px);
+  min-height: 0;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.hms-lab-master-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+.hms-lab-master-layout > * {
+  min-width: 0;
+}
+.hms-worklist-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(15 23 42 / 38%);
+}
+.hms-worklist-modal {
+  width: min(1220px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  border: 1px solid #64748b;
+  background: #e2e8f0;
+  box-shadow: 0 12px 36px rgb(15 23 42 / 35%);
+  padding: 8px 10px 10px;
+  color: #0f172a;
+  font-size: 13px;
+}
+.hms-worklist-modal-title {
+  display: flex;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #b8c4d4;
+  font-size: 15px;
+}
+.hms-worklist-modal-close {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  font-size: 22px;
+  line-height: 1;
+}
+.hms-worklist-order-meta {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hms-worklist-order-meta > div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.hms-worklist-order-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hms-worklist-template-row {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.hms-worklist-results {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow: auto;
+  border: 1px solid #94a3b8;
+  background: #fff;
+}
+.hms-worklist-results .hms-table {
+  table-layout: fixed;
+  min-width: 760px;
+}
+.hms-worklist-results .hms-table th,
+.hms-worklist-results .hms-table td {
+  height: 40px;
+  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hms-worklist-modal-footer {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.hms-member-transfer-actions {
+  display: grid;
+  gap: 6px;
+}
+.hms-member-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+  align-items: center;
+}
+@container pathology (max-width: 759px) {
+  .hms-lab-master-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hms-member-transfer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hms-member-transfer-actions {
+    display: flex;
+    justify-content: center;
+  }
+}
+@media (max-width: 700px) {
+  .hms-worklist-modal-backdrop {
+    padding: 6px;
+  }
+  .hms-worklist-modal {
+    width: calc(100vw - 12px);
+    height: calc(100vh - 12px);
+    max-height: calc(100vh - 12px);
+    padding: 6px;
+  }
+  .hms-worklist-order-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .hms-worklist-template-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hms-worklist-template-row label {
+    grid-column: 1 / -1;
+  }
+}
 .hms-page h1 {
   margin: 0 0 6px;
   font-size: 18px;

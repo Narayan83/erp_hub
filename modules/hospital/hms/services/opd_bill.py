@@ -503,6 +503,8 @@ class OpdBillService:
             id=bill.id,
             bill_no=bill.bill_no,
             bill_date=bill.bill_date,
+            patient_no=bill.patient.patient_no if bill.patient else bill.patient_no,
+            patient_name=bill.patient.full_name if bill.patient else None,
             doctor_name=bill.doctor.full_name if bill.doctor else None,
             department_name=bill.department.name if bill.department else None,
             net_amount=bill.net_amount,

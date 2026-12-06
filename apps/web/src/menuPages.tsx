@@ -10,6 +10,7 @@ import { PrintMasterPage } from './pages/core/PrintMasterPage'
 import { BillTemplateDesignerPage } from './pages/core/billDesigner/BillTemplateDesignerPage'
 import { PatientMasterPage } from './pages/hospital/PatientMasterPage'
 import { PatientListPage } from './pages/hospital/PatientListPage'
+import { PatientAdvancePage } from './pages/hospital/PatientAdvancePage'
 import { OpdBillPage } from './pages/hospital/OpdBillPage'
 import { OpdBillReprintPage } from './pages/hospital/OpdBillReprintPage'
 import { DoctorMasterPage } from './pages/hospital/DoctorMasterPage'
@@ -75,6 +76,7 @@ import { ParameterMappingPage } from './pages/hospital/pathology/ParameterMappin
 import { NormalRangePage } from './pages/hospital/pathology/NormalRangePage'
 import { ResultTemplatePage } from './pages/hospital/pathology/ResultTemplatePage'
 import { PathologyWorkListPage } from './pages/hospital/pathology/PathologyWorkListPage'
+import { UnitMasterPage } from './pages/hospital/pathology/UnitMasterPage'
 import { DocumentScanPage } from './pages/hospital/medical_records/DocumentScanPage'
 import { DashboardShortcutPage } from './pages/hospital/masters/DashboardShortcutPage'
 import { NotificationSetupPage } from './pages/hospital/users/NotificationSetupPage'
@@ -90,7 +92,7 @@ const PAGES: Record<string, () => ReactNode> = {
   hospital_profile: () => <HospitalProfilePage />,
   print_master: () => <PrintMasterPage />,
   ledger_master: () => <LedgerMasterPage />,
-  advance_collection: () => <CashbookPage kind="advance" />,
+  advance_collection: () => <PatientAdvancePage />,
   advance_reprint: () => <CashbookPage kind="list" />,
   adjustment_entry: () => <CashbookPage kind="payment" />,
   receipt_voucher_adjustment_entry: () => <CashbookPage kind="contra" />,
@@ -146,9 +148,7 @@ const PAGES: Record<string, () => ReactNode> = {
   letter_master: () => <LetterMasterPage />,
   short_bill_master: () => <ShortBillMasterPage />,
   single_service_opd_setup: () => <SingleServiceOpdSetupPage />,
-  unit_creation: () => (
-    <CodeNameMasterPage title="Pathology Units" listPath="/hospital/pathology/units" />
-  ),
+  unit_creation: () => <UnitMasterPage />,
   pathology_notes_master: () => (
     <CodeNameMasterPage title="Notes Master" listPath="/hospital/pathology/notes" />
   ),

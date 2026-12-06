@@ -15,6 +15,7 @@ from modules.hospital.hms.schemas.accounting_voucher import (
     PatientDepositBalanceRead,
     PaymentVoucherCreate,
 )
+from modules.hospital.hms.schemas.common import PaginatedResponse
 from modules.hospital.hms.services.bill_number import BillNumberService
 from modules.hospital.hms.services.cashbook_posting import PAT_DEPOSIT_LEDGER_CODE, CashbookPostingService
 
@@ -153,6 +154,50 @@ class AccountingVoucherService:
             limit=limit,
         )
         return [await self._to_advance_read(v) for v in vouchers]
+
+    async def list_advances_page(
+        self,
+        *,
+        patient_id: str | None = None,
+        patient_no: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> PaginatedResponse[AdvanceCollectionRead]:
+        if patient_no and patient_no.strip() and not patient_id:
+            patient = await self.patient_repo.get_by_patient_no(patient_no.strip())
+            if patient:
+                patient_id = patient.id
+
+        patient_filter = patient_id
+        patient_no_filter = None if patient_filter else patient_no
+        offset = (page - 1) * page_size
+        vouchers = await self.posting.repo.list_active_by_source_type(
+            "advance_collection",
+            patient_id=patient_filter,
+            patient_no=patient_no_filter,
+            from_date=from_date,
+            to_date=to_date,
+            limit=page_size,
+            offset=offset,
+        )
+        total = await self.posting.repo.count_active_by_source_type(
+            "advance_collection",
+            patient_id=patient_filter,
+            patient_no=patient_no_filter,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        items = [await self._to_advance_read(v) for v in vouchers]
+        pages = (total + page_size - 1) // page_size
+        return PaginatedResponse(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+            pages=pages,
+        )
 
     async def get_advance(self, voucher_id: str) -> AdvanceCollectionRead:
         voucher = await self._require_active_advance(voucher_id)

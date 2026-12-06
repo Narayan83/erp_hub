@@ -49,6 +49,7 @@ class OpdBillRepository(BaseRepository[OpdBill]):
         result = await self.session.execute(
             select(OpdBill)
             .options(
+                selectinload(OpdBill.patient),
                 selectinload(OpdBill.doctor),
                 selectinload(OpdBill.department),
                 selectinload(OpdBill.payment_mode),
@@ -67,6 +68,7 @@ class OpdBillRepository(BaseRepository[OpdBill]):
         result = await self.session.execute(
             select(OpdBill)
             .options(
+                selectinload(OpdBill.patient),
                 selectinload(OpdBill.doctor),
                 selectinload(OpdBill.department),
                 selectinload(OpdBill.payment_mode),

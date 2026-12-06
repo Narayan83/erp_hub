@@ -14,12 +14,29 @@
   --hms-radius: 2px;
 
   margin: -0.35rem -0.4rem -0.5rem;
-  min-height: calc(100vh - 0.5rem);
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--hms-bg);
   color: var(--hms-ink);
   font-size: var(--hms-font);
+}
+.hms-pathology-bill-page {
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.erp-main:has(> .hms-shortcut-bar + .hms-bill-page) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.erp-main:has(> .hms-shortcut-bar + .hms-bill-page) > .hms-shortcut-bar {
+  flex: 0 0 auto;
 }
 
 .hms-bill-actions {
@@ -51,8 +68,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 420px minmax(0, 1fr);
-  gap: 5px;
+  grid-template-columns: minmax(260px, min(var(--hms-bill-left-width, 42%), calc(100% - 328px))) 10px minmax(280px, 1fr);
   padding: 4px;
 }
 
@@ -60,10 +76,15 @@
   .hms-bill-split {
     grid-template-columns: 1fr;
   }
+
+  .hms-bill-split-handle {
+    display: none;
+  }
 }
 
 .hms-bill-left,
 .hms-bill-right {
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -72,6 +93,32 @@
   background: var(--hms-panel);
   border: 1px solid var(--hms-line-soft);
   padding: 4px;
+}
+
+.hms-bill-split-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0;
+  cursor: col-resize;
+  color: #64748b;
+  touch-action: none;
+  user-select: none;
+}
+
+.hms-bill-split-handle span {
+  width: 4px;
+  height: 36px;
+  border-radius: 4px;
+  background: #cbd5e1;
+}
+
+.hms-bill-split-handle:hover span,
+.hms-bill-split-handle:active span {
+  background: #2563eb;
+}
+.hms-pathology-bill-page .hms-bill-right > .hms-resizable-table {
+  flex: 0 0 auto;
 }
 
 .hms-scroll-table-10 thead th {
@@ -229,6 +276,54 @@
   background: #e8eef6;
   font-weight: 600;
   text-align: left;
+}
+
+.hms-interactive-table th.hms-column-draggable {
+  cursor: grab;
+}
+
+.hms-interactive-table th,
+.hms-interactive-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hms-interactive-table input,
+.hms-interactive-table select {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.hms-interactive-table th.hms-column-draggable:active {
+  cursor: grabbing;
+}
+
+.hms-column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.hms-column-resize-handle::after {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  content: '';
+}
+
+.hms-column-resize-handle:hover::after,
+.hms-column-resize-handle:focus-visible::after {
+  background: #2563eb;
 }
 
 .hms-table tbody tr:nth-child(even) {

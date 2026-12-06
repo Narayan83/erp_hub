@@ -42,6 +42,9 @@ export function ParameterMappingPage() {
   const [selectedId, setSelectedId] = useState('')
   const [form, setForm] = useState<Form>(emptyForm())
   const [memberFilter, setMemberFilter] = useState('')
+  const [availableFilter, setAvailableFilter] = useState('')
+  const [availableSelection, setAvailableSelection] = useState<string[]>([])
+  const [memberSelection, setMemberSelection] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -104,6 +107,8 @@ export function ParameterMappingPage() {
 
   useEffect(() => {
     if (!selected || mode === 'Create') return
+    setAvailableSelection([])
+    setMemberSelection([])
     setForm({
       name: selected.name,
       price: String(selected.price ?? 0),
@@ -112,13 +117,24 @@ export function ParameterMappingPage() {
     })
   }, [selectedId, mode])
 
-  function toggleMember(id: string) {
-    setForm((p) => ({
-      ...p,
-      member_test_ids: p.member_test_ids.includes(id)
-        ? p.member_test_ids.filter((x) => x !== id)
-        : [...p.member_test_ids, id],
+  function toggleSelection(id: string, selected: string[], setSelected: (next: string[]) => void) {
+    setSelected(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id])
+  }
+
+  function addSelectedMembers() {
+    setForm((current) => ({
+      ...current,
+      member_test_ids: [...current.member_test_ids, ...availableSelection.filter((id) => !current.member_test_ids.includes(id))],
     }))
+    setAvailableSelection([])
+  }
+
+  function removeSelectedMembers() {
+    setForm((current) => ({
+      ...current,
+      member_test_ids: current.member_test_ids.filter((id) => !memberSelection.includes(id)),
+    }))
+    setMemberSelection([])
   }
 
   async function onSubmit(e: FormEvent) {
@@ -183,12 +199,17 @@ export function ParameterMappingPage() {
   }
 
   const ro = mode === 'Delete'
-  const visibleTests = tests.filter((t) =>
-    `${t.code || ''} ${t.name}`.toLowerCase().includes(memberFilter.trim().toLowerCase()),
+  const availableTests = tests.filter((test) =>
+    !form.member_test_ids.includes(test.id) &&
+    `${test.code || ''} ${test.name}`.toLowerCase().includes(availableFilter.trim().toLowerCase()),
   )
+  const selectedTests = form.member_test_ids
+    .map((id) => tests.find((test) => test.id === id))
+    .filter((test): test is LabTest => Boolean(test))
+    .filter((test) => `${test.code || ''} ${test.name}`.toLowerCase().includes(memberFilter.trim().toLowerCase()))
 
   return (
-    <div className="hms-page">
+    <div className="hms-page hms-pathology-page">
       <h1>Test Profile / Panel</h1>
       <div className="hint">Group lab tests into a billable profile, and map parameters to a lab service.</div>
       {error && <div className="hms-error">{error}</div>}
@@ -242,35 +263,52 @@ export function ParameterMappingPage() {
         </div>
 
         <div className="hms-box" style={{ marginTop: 14 }}>
-          <div className="hms-box-title">Member Tests ({form.member_test_ids.length} selected)</div>
-          <input
-            className="hms-field"
-            style={{ marginTop: 4, marginBottom: 6, maxWidth: 320 }}
-            placeholder="Filter tests…"
-            value={memberFilter}
-            onChange={(e) => setMemberFilter(e.target.value)}
-          />
-          <div className="hms-table-wrap" style={{ maxHeight: 240 }}>
-            <table className="hms-table">
-              <thead>
-                <tr>
-                  <th style={{ width: 36 }} />
-                  <th>Code</th>
-                  <th>Test</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleTests.map((t) => (
-                  <tr key={t.id} onClick={() => !ro && toggleMember(t.id)}>
-                    <td>
-                      <input type="checkbox" disabled={ro} checked={form.member_test_ids.includes(t.id)} onChange={() => toggleMember(t.id)} onClick={(e) => e.stopPropagation()} />
-                    </td>
-                    <td>{t.code}</td>
-                    <td>{t.name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="hms-box-title">Panel Members ({form.member_test_ids.length})</div>
+          <div className="hms-member-transfer">
+            <div>
+              <div className="hms-field-wrap">
+                <label>Available Tests</label>
+                <input className="hms-field" placeholder="Search available tests..." value={availableFilter} onChange={(e) => setAvailableFilter(e.target.value)} />
+              </div>
+              <div className="hms-table-wrap" style={{ maxHeight: 260, marginTop: 6 }}>
+                <table className="hms-table">
+                  <thead><tr><th style={{ width: 36 }} /><th>Code</th><th>Test</th></tr></thead>
+                  <tbody>
+                    {availableTests.map((test) => (
+                      <tr key={test.id} onClick={() => !ro && toggleSelection(test.id, availableSelection, setAvailableSelection)}>
+                        <td><input type="checkbox" disabled={ro} checked={availableSelection.includes(test.id)} onChange={() => toggleSelection(test.id, availableSelection, setAvailableSelection)} onClick={(e) => e.stopPropagation()} /></td>
+                        <td>{test.code}</td><td>{test.name}</td>
+                      </tr>
+                    ))}
+                    {!availableTests.length && <tr style={{ cursor: 'default' }}><td colSpan={3}>No available tests</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="hms-member-transfer-actions">
+              <button className="hms-btn" type="button" disabled={ro || !availableSelection.length} onClick={addSelectedMembers}>Add →</button>
+              <button className="hms-btn" type="button" disabled={ro || !memberSelection.length} onClick={removeSelectedMembers}>← Remove</button>
+            </div>
+            <div>
+              <div className="hms-field-wrap">
+                <label>Selected Panel Tests</label>
+                <input className="hms-field" placeholder="Search panel tests..." value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} />
+              </div>
+              <div className="hms-table-wrap" style={{ maxHeight: 260, marginTop: 6 }}>
+                <table className="hms-table">
+                  <thead><tr><th style={{ width: 36 }} /><th>Code</th><th>Test</th></tr></thead>
+                  <tbody>
+                    {selectedTests.map((test) => (
+                      <tr key={test.id} onClick={() => !ro && toggleSelection(test.id, memberSelection, setMemberSelection)}>
+                        <td><input type="checkbox" disabled={ro} checked={memberSelection.includes(test.id)} onChange={() => toggleSelection(test.id, memberSelection, setMemberSelection)} onClick={(e) => e.stopPropagation()} /></td>
+                        <td>{test.code}</td><td>{test.name}</td>
+                      </tr>
+                    ))}
+                    {!selectedTests.length && <tr style={{ cursor: 'default' }}><td colSpan={3}>No tests in this panel</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -316,75 +354,77 @@ export function ParameterMappingPage() {
         </table>
       </div>
 
-      <div className="hms-box" style={{ marginTop: 16 }}>
-        <div className="hms-box-title">Service → Parameter Mapping</div>
-        <div className="hms-grid hms-grid-4" style={{ marginTop: 4 }}>
-          <div className="hms-field-wrap">
-            <label>Lab Service</label>
-            <select className="hms-field" value={mapService} onChange={(e) => setMapService(e.target.value)}>
-              <option value="">—</option>
-              {services.options.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
+      <details className="hms-collapse" style={{ marginTop: 10 }}>
+        <summary className="hms-collapse-toggle">Service → Parameter Mapping</summary>
+        <div className="hms-collapse-body">
+          <div className="hms-grid hms-grid-4" style={{ marginTop: 4 }}>
+            <div className="hms-field-wrap">
+              <label>Lab Service</label>
+              <select className="hms-field" value={mapService} onChange={(e) => setMapService(e.target.value)}>
+                <option value="">—</option>
+                {services.options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="hms-field-wrap">
+              <label>Parameter</label>
+              <select className="hms-field" value={mapParam} onChange={(e) => setMapParam(e.target.value)}>
+                <option value="">—</option>
+                {params.options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="hms-field-wrap">
+              <label>Sort Order</label>
+              <input className="hms-field" type="number" value={mapSort} onChange={(e) => setMapSort(e.target.value)} />
+            </div>
+            <div className="hms-field-wrap">
+              <label>Required</label>
+              <input type="checkbox" checked={mapRequired} onChange={(e) => setMapRequired(e.target.checked)} />
+            </div>
           </div>
-          <div className="hms-field-wrap">
-            <label>Parameter</label>
-            <select className="hms-field" value={mapParam} onChange={(e) => setMapParam(e.target.value)}>
-              <option value="">—</option>
-              {params.options.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
+          <div className="hms-actions">
+            <button className="hms-btn hms-btn-primary" type="button" disabled={!mapService || !mapParam} onClick={() => void addMapping()}>
+              Add Mapping
+            </button>
           </div>
-          <div className="hms-field-wrap">
-            <label>Sort Order</label>
-            <input className="hms-field" type="number" value={mapSort} onChange={(e) => setMapSort(e.target.value)} />
-          </div>
-          <div className="hms-field-wrap">
-            <label>Required</label>
-            <input type="checkbox" checked={mapRequired} onChange={(e) => setMapRequired(e.target.checked)} />
-          </div>
-        </div>
-        <div className="hms-actions">
-          <button className="hms-btn hms-btn-primary" type="button" disabled={!mapService || !mapParam} onClick={() => void addMapping()}>
-            Add Mapping
-          </button>
-        </div>
-        <div className="hms-table-wrap" style={{ marginTop: 8, maxHeight: 220 }}>
-          <table className="hms-table">
-            <thead>
-              <tr>
-                <th>Parameter Code</th>
-                <th>Parameter</th>
-                <th>Sort</th>
-                <th>Required</th>
-                <th style={{ width: 70 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {mappings.map((m) => (
-                <tr key={m.id} style={{ cursor: 'default' }}>
-                  <td>{m.parameter_code}</td>
-                  <td>{m.parameter_name}</td>
-                  <td>{m.sort_order}</td>
-                  <td>{m.is_required ? 'Yes' : 'No'}</td>
-                  <td>
-                    <button className="hms-btn hms-btn-danger" type="button" onClick={() => void removeMapping(m.id)}>
-                      Remove
-                    </button>
-                  </td>
+          <div className="hms-table-wrap" style={{ marginTop: 8, maxHeight: 220 }}>
+            <table className="hms-table">
+              <thead>
+                <tr>
+                  <th>Parameter Code</th>
+                  <th>Parameter</th>
+                  <th>Sort</th>
+                  <th>Required</th>
+                  <th style={{ width: 70 }} />
                 </tr>
-              ))}
-              {!mappings.length && (
-                <tr style={{ cursor: 'default' }}>
-                  <td colSpan={5} style={{ color: '#64748b' }}>{mapService ? 'No mappings' : 'Select a lab service'}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {mappings.map((m) => (
+                  <tr key={m.id} style={{ cursor: 'default' }}>
+                    <td>{m.parameter_code}</td>
+                    <td>{m.parameter_name}</td>
+                    <td>{m.sort_order}</td>
+                    <td>{m.is_required ? 'Yes' : 'No'}</td>
+                    <td>
+                      <button className="hms-btn hms-btn-danger" type="button" onClick={() => void removeMapping(m.id)}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!mappings.length && (
+                  <tr style={{ cursor: 'default' }}>
+                    <td colSpan={5} style={{ color: '#64748b' }}>{mapService ? 'No mappings' : 'Select a lab service'}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </details>
     </div>
   )
 }

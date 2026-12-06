@@ -17,3 +17,4 @@ pillow>=10.0.0
 pypdf>=5.0.0
 pypdfium2>=4.30.0
 pymysql>=1.1.0
+pywin32>=312; sys_platform == "win32"

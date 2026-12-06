@@ -122,6 +122,8 @@ hiddenimports = [
     "pypdfium2_raw",
     *_pdfium_hidden,
 ]
+if PRODUCT == "hospital" and sys.platform == "win32":
+    hiddenimports += ["pythoncom", "pywintypes", *collect_submodules("win32com")]
 
 a = Analysis(
     [str(API / "run_server.py")],

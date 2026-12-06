@@ -12,6 +12,7 @@ type Row = {
   amount: Amount
   bill_date: string | null
   is_debit: boolean
+  is_cancelled: boolean
 }
 
 type Report = {
@@ -103,6 +104,7 @@ function buildTables(data: Report): ReportTableModel[] {
               bill: r.bill_no,
               pno: r.patient_no,
               pname: r.patient_name,
+              status: r.is_cancelled ? 'CANCELLED' : '',
               amount: signed(r.amount, debit || r.is_debit),
             },
           }),
@@ -121,6 +123,7 @@ function buildTables(data: Report): ReportTableModel[] {
           { key: 'bill', label: 'Bill No' },
           { key: 'pno', label: 'Patient Id' },
           { key: 'pname', label: 'Name' },
+          { key: 'status', label: 'Status' },
           { key: 'amount', label: 'Amount', align: 'right' },
         ],
         rows,

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from erp_core.models.auth import Menu
 from erp_core.models.masters import PrintConfig
-from erp_core.printing.layouts import KIND_BILL
+from erp_core.printing.layouts import DOCUMENT_NAMES, KIND_BILL
 from erp_core.product_config import enabled_modules, module_enabled
 from erp_core.repositories.print_configs import PrintConfigRepository
 from erp_core.schemas.print_configs import PrintConfigCreate, PrintConfigRead, PrintConfigUpdate
@@ -126,7 +126,7 @@ class PrintConfigService:
         return ordered
 
     async def product_documents(self) -> list[dict[str, str]]:
-        """Designer menu list: active menus of the running product only."""
+        """Return active menu documents and supported product-specific reports."""
         docs: list[dict[str, str]] = []
         seen_codes: set[str] = set()
         for menu_code, menu_label in await self.active_product_menus():
@@ -142,6 +142,15 @@ class PrintConfigService:
                 }
             )
             seen_codes.add(doc_code)
+        pathology_report_code = "PATHOLOGY_REPORT"
+        if self.repo.product == "hospital" and pathology_report_code not in seen_codes:
+            docs.append(
+                {
+                    "code": pathology_report_code,
+                    "name": DOCUMENT_NAMES[pathology_report_code],
+                    "kind": "report",
+                }
+            )
         return docs
 
     async def resolve_document(self, code: str) -> tuple[str, str] | None:

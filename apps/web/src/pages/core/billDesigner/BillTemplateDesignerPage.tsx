@@ -525,8 +525,9 @@ export function BillTemplateDesignerPage() {
     sharedRef.current = opts?.replaceShared
       ? { ...(catalog.shared_pages || {}) }
       : { ...(catalog.shared_pages || {}), ...sharedRef.current }
-    documentsRef.current = catalog.documents || []
-    setDocuments(catalog.documents || [])
+    const documents = catalog.documents || []
+    documentsRef.current = documents
+    setDocuments([...documents].sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code)))
     if (catalog.bands?.length) {
       const labelById = new Map(catalog.bands.map((b) => [b.id, b.label]))
       setBandTabs(BANDS.map((b) => ({ ...b, label: labelById.get(b.id) || b.label })))

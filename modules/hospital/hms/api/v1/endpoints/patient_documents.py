@@ -1,14 +1,22 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.hospital.hms.api.deps import get_current_user, get_session
 from modules.hospital.hms.models.user import User
 from modules.hospital.hms.schemas.patient_document import PatientDocumentCreate, PatientDocumentRead, PatientDocumentViewRead
+from modules.hospital.hms.schemas.scanner import ScannerDeviceRead, ScannerScanRequest
 from modules.hospital.hms.services.patient_document import PatientDocumentService
 from modules.hospital.hms.services.patient_document_files import resolve_patient_document_file
+from modules.hospital.hms.services.scanner import (
+    ScannerError,
+    ScannerNotFound,
+    ScannerUnavailable,
+    list_scanners,
+    scan_image,
+)
 
 router = APIRouter()
 
@@ -68,6 +76,58 @@ async def upload_patient_document(
         data=data,
         upload=file,
         user=current_user,
+    )
+
+
+@router.get("/scanners", response_model=list[ScannerDeviceRead])
+def get_scanners(current_user: User = Depends(get_current_user)):
+    try:
+        return [
+            {"device_id": device.device_id, "name": device.name}
+            for device in list_scanners()
+        ]
+    except ScannerUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except ScannerError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/scan")
+def capture_scanner_image(
+    data: ScannerScanRequest,
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        scanned = scan_image(data.scanner_id)
+    except ScannerNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ScannerUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except ScannerError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+    return Response(
+        content=scanned.content,
+        media_type=scanned.media_type,
+        headers={
+            "X-Scanned-File-Name": scanned.filename,
+            "X-Scanned-Page-Count": str(scanned.page_count),
+            "Cache-Control": "no-store",
+        },
     )
 
 

@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import type { MasterMode } from '../masters/ActionSelectMaster'
@@ -28,6 +29,7 @@ type LabTest = {
   is_profile?: boolean
   ranges: RangeRow[]
 }
+type LabPanel = { id: string; code?: string | null; name: string; price: number | string; members?: Array<{ name: string }> }
 
 type Form = {
   name: string
@@ -63,8 +65,12 @@ const numOrNull = (v: unknown) => (v === '' || v == null ? null : Number(v))
 
 /** Lab Test Master (service_creation_pathology) — /hospital/pathology/lab-tests */
 export function LabTestMasterPage() {
+  const navigate = useNavigate()
   const [mode, setMode] = useState<MasterMode>('Create')
   const [rows, setRows] = useState<LabTest[]>([])
+  const [panels, setPanels] = useState<LabPanel[]>([])
+  const [search, setSearch] = useState('')
+  const [listType, setListType] = useState<'all' | 'test' | 'panel'>('all')
   const [selectedId, setSelectedId] = useState('')
   const [form, setForm] = useState<Form>(emptyForm())
   const [error, setError] = useState<string | null>(null)
@@ -83,8 +89,12 @@ export function LabTestMasterPage() {
   )
 
   async function load() {
-    const data = await api.get<LabTest[]>('/hospital/pathology/lab-tests')
+    const [data, profileData] = await Promise.all([
+      api.get<LabTest[]>('/hospital/pathology/lab-tests'),
+      api.get<LabPanel[]>('/hospital/pathology/profiles'),
+    ])
     setRows((data || []).filter((t) => !t.is_profile))
+    setPanels(profileData || [])
   }
 
   useEffect(() => {
@@ -183,40 +193,76 @@ export function LabTestMasterPage() {
   }
 
   const ro = mode === 'Delete'
+  const query = search.trim().toLowerCase()
+  const visibleTests = rows.filter((test) =>
+    listType !== 'panel' && `${test.code || ''} ${test.name}`.toLowerCase().includes(query),
+  )
+  const visiblePanels = panels.filter((panel) =>
+    listType !== 'test' && `${panel.code || ''} ${panel.name}`.toLowerCase().includes(query),
+  )
 
   return (
-    <div className="hms-page">
+    <div className="hms-page hms-pathology-page">
       <h1>Lab Test Master</h1>
       <div className="hint">Billable lab tests with unit, result type and reference ranges.</div>
       {error && <div className="hms-error">{error}</div>}
       {ok && <div className="hms-ok">{ok}</div>}
 
-      <div className="hms-toolbar">
-        <label>Action</label>
-        <select className="hms-field" style={{ width: 160 }} value={mode} onChange={(e) => setMode(e.target.value as MasterMode)}>
-          <option>Create</option>
-          <option>Modify</option>
-          <option>Delete</option>
-        </select>
-        <label>Select</label>
-        <select
-          className="hms-field"
-          style={{ minWidth: 320 }}
-          disabled={mode === 'Create'}
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-        >
-          <option value="">—</option>
-          {rows.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.code ? `${r.code} — ` : ''}
-              {r.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <form className="hms-box" onSubmit={onSubmit}>
+      <div className="hms-lab-master-layout">
+        <div className="hms-box" style={{ marginBottom: 0 }}>
+          <div className="hms-box-title">Tests &amp; Panels ({rows.length + panels.length})</div>
+          <input
+            className="hms-field"
+            style={{ marginTop: 4, marginBottom: 6 }}
+            placeholder="Search name or code..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="hms-toolbar" style={{ marginBottom: 6 }}>
+            <label>Show</label>
+            <select className="hms-field" value={listType} onChange={(e) => setListType(e.target.value as typeof listType)}>
+              <option value="all">All</option><option value="test">Tests only</option><option value="panel">Panels only</option>
+            </select>
+          </div>
+          <div className="hms-table-wrap" style={{ maxHeight: 'calc(100vh - 380px)' }}>
+            <table className="hms-table">
+              <thead><tr><th>Name</th><th>Code</th><th>Type</th><th>Price</th></tr></thead>
+              <tbody>
+                {visibleTests.map((test) => (
+                  <tr
+                    key={test.id}
+                    className={test.id === selectedId ? 'active' : ''}
+                    onClick={() => {
+                      setSelectedId(test.id)
+                      if (mode === 'Create') setMode('Modify')
+                    }}
+                  >
+                    <td>{test.name}</td><td>{test.code}</td><td>Test</td><td>{Number(test.price).toFixed(2)}</td>
+                  </tr>
+                ))}
+                {visiblePanels.map((panel) => (
+                  <tr key={panel.id} onClick={() => navigate('/parameter_mapping')}>
+                    <td>{panel.name}</td><td>{panel.code}</td><td>Panel</td><td>{Number(panel.price).toFixed(2)}</td>
+                  </tr>
+                ))}
+                {!visibleTests.length && !visiblePanels.length && <tr style={{ cursor: 'default' }}><td colSpan={4}>No pathology services</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div className="hms-toolbar">
+            <label>Action</label>
+            <select className="hms-field" style={{ width: 160 }} value={mode} onChange={(e) => setMode(e.target.value as MasterMode)}>
+              <option>Create</option><option>Modify</option><option>Delete</option>
+            </select>
+            <label>Select Test</label>
+            <select className="hms-field" style={{ width: 300, maxWidth: '100%' }} disabled={mode === 'Create'} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+              <option value="">—</option>
+              {rows.map((r) => <option key={r.id} value={r.id}>{r.code ? `${r.code} — ` : ''}{r.name}</option>)}
+            </select>
+          </div>
+          <form className="hms-box" onSubmit={onSubmit}>
         <div className="hms-box-title">Test Details</div>
         <div className="hms-grid hms-grid-3" style={{ marginTop: 4 }}>
           <div className="hms-field-wrap">
@@ -260,7 +306,8 @@ export function LabTestMasterPage() {
 
         <div className="hms-box" style={{ marginTop: 14 }}>
           <div className="hms-box-title">Reference Ranges</div>
-          <table className="hms-table" style={{ marginTop: 4 }}>
+          <div className="hms-table-wrap" style={{ marginTop: 4, maxHeight: 180 }}>
+          <table className="hms-table">
             <thead>
               <tr>
                 <th>Gender</th>
@@ -315,6 +362,7 @@ export function LabTestMasterPage() {
               )}
             </tbody>
           </table>
+          </div>
           <div className="hms-actions">
             <button type="button" className="hms-btn" disabled={ro} onClick={() => setForm((p) => ({ ...p, ranges: [...p.ranges, emptyRange()] }))}>
               + Add Range
@@ -338,44 +386,8 @@ export function LabTestMasterPage() {
             Clear
           </button>
         </div>
-      </form>
-
-      <div className="hms-table-wrap">
-        <table className="hms-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Name</th>
-              <th>Unit</th>
-              <th>Type</th>
-              <th>Method</th>
-              <th>Sub Category</th>
-              <th style={{ textAlign: 'right' }}>Price</th>
-              <th>Ranges</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr
-                key={r.id}
-                className={r.id === selectedId ? 'active' : ''}
-                onClick={() => {
-                  setSelectedId(r.id)
-                  if (mode === 'Create') setMode('Modify')
-                }}
-              >
-                <td>{r.code}</td>
-                <td>{r.name}</td>
-                <td>{r.unit_name}</td>
-                <td>{r.result_type}</td>
-                <td>{r.method}</td>
-                <td>{r.sub_category_name}</td>
-                <td style={{ textAlign: 'right' }}>{Number(r.price).toFixed(2)}</td>
-                <td>{r.ranges?.length || 0}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          </form>
+        </div>
       </div>
     </div>
   )

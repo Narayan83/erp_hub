@@ -194,7 +194,12 @@ async def _render_designed_bill(
     from erp_core.services.designed_print import render_designed_or_fallback
     from modules.hospital.hms.reports.page_layout import prepare_report_html
 
-    ctx = await _report_context(session, base, header_name_field=header_name_field)
+    ctx = await _report_context(
+        session,
+        base,
+        report_code=code,
+        header_name_field=header_name_field,
+    )
 
     def _builtin() -> str:
         return prepare_report_html(report_service.render_html(template_name, ctx))
@@ -686,17 +691,13 @@ async def pathology_report_html(
         order = await PathologyOrderService(session).get_order_by_bill(bill_id)
     except HTTPException:
         order = None
-    html = await _render_fixed_report(
+    html = await _render_designed_bill(
         session,
         report_service,
         "PATHOLOGY_REPORT",
-        "pathology_report.html",
-        await _report_context(
-            session,
-            build_pathology_report_context(bill, order),
-            report_code="PATHOLOGY_REPORT",
-            header_name_field="pathology_name",
-        ),
+        build_pathology_report_context(bill, order),
+        template_name="pathology_report.html",
+        header_name_field="pathology_name",
     )
     return _html_response(html)
 
@@ -712,17 +713,13 @@ async def pathology_report_html_by_no(
         order = await PathologyOrderService(session).get_order_by_bill(bill.id)
     except HTTPException:
         order = None
-    html = await _render_fixed_report(
+    html = await _render_designed_bill(
         session,
         report_service,
         "PATHOLOGY_REPORT",
-        "pathology_report.html",
-        await _report_context(
-            session,
-            build_pathology_report_context(bill, order),
-            report_code="PATHOLOGY_REPORT",
-            header_name_field="pathology_name",
-        ),
+        build_pathology_report_context(bill, order),
+        template_name="pathology_report.html",
+        header_name_field="pathology_name",
     )
     return _html_response(html)
 
@@ -738,15 +735,14 @@ async def pathology_report_pdf(
         order = await PathologyOrderService(session).get_order_by_bill(bill_id)
     except HTTPException:
         order = None
-    output_path = report_service.generate_pdf(
+    output_path = await _pdf_designed_bill(
+        session,
+        report_service,
+        "PATHOLOGY_REPORT",
+        build_pathology_report_context(bill, order),
+        f"pathology_report_{bill.bill_no}.pdf",
         template_name="pathology_report.html",
-        context=await _report_context(
-            session,
-            build_pathology_report_context(bill, order),
-            report_code="PATHOLOGY_REPORT",
-            header_name_field="pathology_name",
-        ),
-        output_filename=f"pathology_report_{bill.bill_no}.pdf",
+        header_name_field="pathology_name",
     )
     return _pdf_response(output_path, f"Pathology_Report_{bill.bill_no}.pdf")
 
@@ -762,15 +758,14 @@ async def pathology_report_pdf_by_no(
         order = await PathologyOrderService(session).get_order_by_bill(bill.id)
     except HTTPException:
         order = None
-    output_path = report_service.generate_pdf(
+    output_path = await _pdf_designed_bill(
+        session,
+        report_service,
+        "PATHOLOGY_REPORT",
+        build_pathology_report_context(bill, order),
+        f"pathology_report_{bill.bill_no}.pdf",
         template_name="pathology_report.html",
-        context=await _report_context(
-            session,
-            build_pathology_report_context(bill, order),
-            report_code="PATHOLOGY_REPORT",
-            header_name_field="pathology_name",
-        ),
-        output_filename=f"pathology_report_{bill.bill_no}.pdf",
+        header_name_field="pathology_name",
     )
     return _pdf_response(output_path, f"Pathology_Report_{bill.bill_no}.pdf")
 

@@ -21,6 +21,7 @@ from modules.hospital.hms.schemas.accounting_voucher import (
     PatientDepositBalanceRead,
     PaymentVoucherCreate,
 )
+from modules.hospital.hms.schemas.common import PaginatedResponse
 
 from modules.hospital.hms.schemas.cashbook import CashbookDaybookRead, CashbookLedgerStatementRead, CashbookPatientAccountRead
 
@@ -223,6 +224,27 @@ async def list_advances(
         from_date=from_date,
         to_date=to_date,
         limit=limit,
+    )
+
+
+@router.get("/advances", response_model=PaginatedResponse[AdvanceCollectionRead])
+async def list_advances_page(
+    patient_id: str | None = Query(None),
+    patient_no: str | None = Query(None),
+    from_date: date | None = Query(None),
+    to_date: date | None = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    _: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await AccountingVoucherService(session).list_advances_page(
+        patient_id=patient_id,
+        patient_no=patient_no,
+        from_date=from_date,
+        to_date=to_date,
+        page=page,
+        page_size=page_size,
     )
 
 

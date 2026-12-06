@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -47,6 +47,7 @@ class CashbookRepository(BaseRepository[CashbookVoucher]):
         from_date: date | None = None,
         to_date: date | None = None,
         limit: int = 200,
+        offset: int = 0,
     ) -> list[CashbookVoucher]:
         stmt = (
             select(CashbookVoucher)
@@ -68,9 +69,35 @@ class CashbookRepository(BaseRepository[CashbookVoucher]):
         stmt = stmt.order_by(
             CashbookVoucher.voucher_date.desc(),
             CashbookVoucher.created_at.desc(),
-        ).limit(limit)
+        ).offset(offset).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def count_active_by_source_type(
+        self,
+        source_type: str,
+        *,
+        patient_id: str | None = None,
+        patient_no: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(CashbookVoucher)
+            .where(CashbookVoucher.source_type == source_type)
+            .where(CashbookVoucher.is_active.is_(True))
+        )
+        if patient_id:
+            stmt = stmt.where(CashbookVoucher.patient_id == patient_id)
+        if patient_no and patient_no.strip():
+            stmt = stmt.where(CashbookVoucher.patient_no.ilike(patient_no.strip()))
+        if from_date:
+            stmt = stmt.where(CashbookVoucher.voucher_date >= from_date)
+        if to_date:
+            stmt = stmt.where(CashbookVoucher.voucher_date <= to_date)
+        result = await self.session.execute(stmt)
+        return int(result.scalar_one())
 
     async def list_active_by_source_types(
         self,
