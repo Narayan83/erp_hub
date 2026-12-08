@@ -1,21 +1,21 @@
 :root {
-  --ink: #1b2433;
+  --ink: var(--erp-ink);
   --ink-light: #243044;
   --ink-deep: #141c28;
-  --brand: #16a34a;
-  --brand-hover: #15803d;
-  --brand-soft: #dcfce7;
-  --paper: #eef1f5;
-  --surface: #ffffff;
-  --border: #d1d9e0;
-  --text: #0f172a;
+  --brand: var(--erp-accent);
+  --brand-hover: var(--erp-accent-hover);
+  --brand-soft: var(--erp-accent-soft);
+  --paper: var(--erp-bg);
+  --surface: var(--erp-panel);
+  --border: var(--erp-line);
+  --text: var(--erp-ink);
   --text-secondary: #334155;
   --text-tertiary: #475569;
-  --danger: #dc2626;
-  --info: #3b82f6;
+  --danger: var(--erp-danger);
+  --info: var(--erp-accent);
   --sidebar-w: 240px;
   --topbar-h: 56px;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--erp-font-family);
   color: var(--text);
   background: var(--paper);
 }
@@ -396,10 +396,12 @@ button {
 }
 
 .input {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 4px 8px;
-  min-height: 30px;
+  border: 1px solid var(--erp-control-border, var(--border));
+  border-radius: var(--erp-radius, 4px);
+  padding: var(--erp-control-padding, 4px 8px);
+  min-height: var(--erp-control-height, 32px);
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-control-font-size, 13px);
   background: #fff;
   color: var(--text);
   box-sizing: border-box;
@@ -2724,20 +2726,20 @@ table.sb-table {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--erp-grid-font-size, 12px);
   table-layout: fixed;
 }
 
 .data-table th,
 .data-table td {
-  border: 1px solid var(--border);
-  padding: 6px 8px;
+  border: 1px solid var(--erp-grid-cell-border, var(--border));
+  padding: var(--erp-grid-cell-padding, 3px 6px);
   text-align: left;
   vertical-align: middle;
 }
 
 .data-table th {
-  background: #f5f5f5;
+  background: var(--erp-grid-header, #e8eef6);
 }
 
 .data-table .input,

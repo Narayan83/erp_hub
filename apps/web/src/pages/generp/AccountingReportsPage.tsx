@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel, type SpreadsheetFormat } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
 import type {
   CashbookDaybook,
@@ -61,57 +60,59 @@ function EntryTable({
   entries: CashbookEntry[]
   cols: 'ledger' | 'cash' | 'day' | 'party'
 }) {
-  const pager = useClientPager(entries, `${entries.length}-${entries[0]?.id || ''}`, TABLE_PAGE_SIZE)
+  const columns: ErpGridColumn<CashbookEntry>[] = [
+    {
+      key: 'date',
+      label: 'Date',
+      value: (entry) => String(entry.voucher_date || '').slice(0, 10),
+      sortValue: (entry) => String(entry.voucher_date || ''),
+    },
+    { key: 'voucher', label: 'Voucher', value: (entry) => entry.voucher_no },
+    ...(cols === 'day'
+      ? [{ key: 'source', label: 'Source', value: (entry: CashbookEntry) => entry.source_type }]
+      : []),
+    ...(cols === 'cash' || cols === 'day' || cols === 'party'
+      ? [{ key: 'ledger', label: 'Ledger', value: (entry: CashbookEntry) => entry.ledger_code }]
+      : []),
+    ...(cols === 'ledger' || cols === 'cash' || cols === 'day'
+      ? [{ key: 'party', label: 'Party', value: (entry: CashbookEntry) => entry.party_code || '' }]
+      : []),
+    { key: 'narration', label: 'Narration', value: (entry) => entry.narration || '' },
+    {
+      key: 'debit',
+      label: 'Debit',
+      align: 'right',
+      value: (entry) => money(entry.debit_amount),
+      sortValue: (entry) => Number(entry.debit_amount || 0),
+    },
+    {
+      key: 'credit',
+      label: 'Credit',
+      align: 'right',
+      value: (entry) => money(entry.credit_amount),
+      sortValue: (entry) => Number(entry.credit_amount || 0),
+    },
+    ...(cols === 'ledger'
+      ? [
+          {
+            key: 'balance',
+            label: 'Balance',
+            align: 'right' as const,
+            value: (entry: CashbookEntry) => money(entry.running_balance),
+            sortValue: (entry: CashbookEntry) => Number(entry.running_balance || 0),
+          },
+        ]
+      : []),
+  ]
+
   return (
-    <>
-    <ListPager
-      topRight
-      page={pager.page}
-      totalPages={pager.totalPages}
-      total={pager.total}
-      pageSize={pager.pageSize}
-      onPage={pager.setPage}
+    <ErpDataGrid
+      storageKey={`generp-cashbook-${cols}`}
+      columns={columns}
+      rows={entries}
+      rowKey={(entry) => entry.id}
+      emptyMessage="No entries"
     />
-    <table className="table data-table">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Voucher</th>
-          {cols === 'day' && <th>Source</th>}
-          {(cols === 'cash' || cols === 'day' || cols === 'party') && <th>Ledger</th>}
-          {(cols === 'ledger' || cols === 'cash' || cols === 'day') && <th>Party</th>}
-          <th>Narration</th>
-          <th className="text-end">Debit</th>
-          <th className="text-end">Credit</th>
-          {cols === 'ledger' && <th className="text-end">Balance</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {entries.length === 0 && (
-          <tr>
-            <td colSpan={8} className="text-muted">
-              No entries
-            </td>
-          </tr>
-        )}
-        {pager.pageRows.map((e) => (
-          <tr key={e.id}>
-            <td>{String(e.voucher_date || '').slice(0, 10)}</td>
-            <td>{e.voucher_no}</td>
-            {cols === 'day' && <td>{e.source_type}</td>}
-            {(cols === 'cash' || cols === 'day' || cols === 'party') && <td>{e.ledger_code}</td>}
-            {(cols === 'ledger' || cols === 'cash' || cols === 'day') && (
-              <td>{e.party_code || ''}</td>
-            )}
-            <td>{e.narration || ''}</td>
-            <td className="text-end">{money(e.debit_amount)}</td>
-            <td className="text-end">{money(e.credit_amount)}</td>
-            {cols === 'ledger' && <td className="text-end">{money(e.running_balance)}</td>}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-    </>
   )
 }
 

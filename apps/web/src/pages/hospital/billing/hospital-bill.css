@@ -9,7 +9,7 @@
   --hms-muted: #64748b;
   --hms-focus: #2563eb;
   --hms-danger: #b91c1c;
-  --hms-field-h: 28px;
+  --hms-field-h: 24px;
   --hms-font: 12px;
   --hms-radius: 2px;
 
@@ -148,7 +148,7 @@
 .hms-form-row {
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr);
-  gap: 8px 12px;
+  gap: 4px 12px;
   align-items: center;
   margin-bottom: 4px;
 }
@@ -349,12 +349,12 @@
 .hms-table-compact td {
   padding: 0 3px;
   line-height: 1.15;
-  height: 20px;
+  height: 18px;
 }
 
 .hms-table-compact input,
 .hms-table-compact select {
-  height: 18px;
+  height: 16px;
   font-size: 11px;
 }
 
@@ -430,8 +430,8 @@
 .hms-scroll-table-10 {
   flex: 0 0 auto;
   min-height: 0;
-  height: calc(20px + 7 * 20px);
-  max-height: calc(20px + 7 * 20px);
+  height: calc(18px + 7 * 18px);
+  max-height: calc(18px + 7 * 18px);
   overflow: auto;
   border: 1px solid var(--hms-line);
 }

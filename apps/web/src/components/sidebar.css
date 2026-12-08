@@ -38,7 +38,7 @@
   color: var(--text); background: var(--bg);
   border-right: 1px solid var(--line); box-shadow: var(--shadow);
   transition: width 0.28s ease;
-  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--erp-font-family, "Inter", "Segoe UI", system-ui, sans-serif);
 }
 .sb-collapsed { width: 68px; }
 

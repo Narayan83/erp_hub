@@ -5,6 +5,7 @@ from erp_core.api.endpoints import (
     auth,
     company,
     dashboard_shortcuts,
+    menu_management,
     parties,
     print_configs,
     user_types,
@@ -22,3 +23,4 @@ core_router.include_router(accounts.router, prefix="/accounts", tags=["accounts"
 core_router.include_router(users.router, prefix="/users", tags=["users"])
 core_router.include_router(user_types.router, prefix="/user-types", tags=["user-types"])
 core_router.include_router(dashboard_shortcuts.router, prefix="/dashboard", tags=["shortcuts"])
+core_router.include_router(menu_management.router, prefix="/menu-management", tags=["menus"])

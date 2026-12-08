@@ -5,9 +5,8 @@ import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons
 import { PrintPreview } from '../../components/generp/PrintPreview'
 import { downloadExcel, type SpreadsheetFormat } from '../../lib/generp/exportExcel'
 import { loadBillFormat, saveBillFormat, voucherReportCode } from '../../lib/generp/billFormat'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 
 type AmountMap = Record<string, number>
 type DayRow = {
@@ -239,12 +238,64 @@ export function DailyCollectionReportPage() {
   }
 
   const rates = data?.gst_rates || []
-  const rowPager = useClientPager(data?.rows || [], `${fromDate}|${toDate}|${data?.rows.length || 0}`, TABLE_PAGE_SIZE)
-  const billPager = useClientPager(
-    dayBills?.bills || [],
-    dayBills?.date || '',
-    TABLE_PAGE_SIZE,
-  )
+  const reportRows = (data?.rows || []).map((row) => ({ ...row, gridId: row.date }))
+  const reportColumns: ErpGridColumn<(typeof reportRows)[number]>[] = [
+    {
+      key: 'date',
+      label: 'Date',
+      value: (row) => (
+        <button type="button" className="link-btn" onClick={() => void openDay(row.date)}>
+          {row.date}
+        </button>
+      ),
+      sortValue: (row) => row.date,
+    },
+    { key: 'bill_from', label: 'Bill From', value: (row) => row.bill_from },
+    { key: 'bill_to', label: 'Bill To', value: (row) => row.bill_to },
+    ...rates.map((rate) => ({
+      key: `rate-${rate}`,
+      label: `${rate}%`,
+      align: 'right' as const,
+      value: (row: (typeof reportRows)[number]) => money(row.amounts?.[rate]),
+      sortValue: (row: (typeof reportRows)[number]) => Number(row.amounts?.[rate] || 0),
+    })),
+    {
+      key: 'total',
+      label: 'Total',
+      align: 'right',
+      value: (row) => money(row.total),
+      sortValue: (row) => Number(row.total || 0),
+    },
+  ]
+  const billRows = (dayBills?.bills || []).map((bill) => ({ ...bill, gridId: bill.id }))
+  const billColumns: ErpGridColumn<(typeof billRows)[number]>[] = [
+    {
+      key: 'voucher_no',
+      label: 'Bill No',
+      value: (bill) => (
+        <button type="button" className="link-btn" onClick={() => void openBill(bill)}>
+          {bill.voucher_no}
+        </button>
+      ),
+      sortValue: (bill) => bill.voucher_no,
+    },
+    { key: 'voucher_type', label: 'Type', value: (bill) => bill.voucher_type },
+    { key: 'party_name', label: 'Customer', value: (bill) => bill.party_name || 'Walk-in' },
+    ...(dayBills?.gst_rates || []).map((rate) => ({
+      key: `rate-${rate}`,
+      label: `${rate}%`,
+      align: 'right' as const,
+      value: (bill: (typeof billRows)[number]) => money(bill.amounts?.[rate]),
+      sortValue: (bill: (typeof billRows)[number]) => Number(bill.amounts?.[rate] || 0),
+    })),
+    {
+      key: 'total',
+      label: 'Total',
+      align: 'right',
+      value: (bill) => money(bill.total),
+      sortValue: (bill) => Number(bill.total || 0),
+    },
+  ]
 
   return (
     <div className="settings-page">
@@ -287,72 +338,20 @@ export function DailyCollectionReportPage() {
         <ExportFormatButtons disabled={!data} onExport={exportExcel} />
       </div>
 
-      <div className="table-scroll">
-        <ListPager
-          topRight
-          page={rowPager.page}
-          totalPages={rowPager.totalPages}
-          total={rowPager.total}
-          pageSize={rowPager.pageSize}
-          onPage={rowPager.setPage}
-        />
-        <table className="table data-table report-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Bill From</th>
-              <th>Bill To</th>
-              {rates.map((r) => (
-                <th key={r} className="text-end">
-                  {r}%
-                </th>
-              ))}
-              <th className="text-end">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!data?.rows.length && (
-              <tr>
-                <td colSpan={4 + rates.length} className="text-muted">
-                  No bills in this range
-                </td>
-              </tr>
-            )}
-            {rowPager.pageRows.map((row) => (
-              <tr key={row.date} className="clickable-row" onClick={() => void openDay(row.date)}>
-                <td>
-                  <button type="button" className="link-btn">
-                    {row.date}
-                  </button>
-                </td>
-                <td>{row.bill_from}</td>
-                <td>{row.bill_to}</td>
-                {rates.map((r) => (
-                  <td key={r} className="text-end">
-                    {money(row.amounts?.[r])}
-                  </td>
-                ))}
-                <td className="text-end">{money(row.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-          {data && (
-            <tfoot>
-              <tr>
-                <td colSpan={3}>
-                  Report total ({data.totals.bill_count} bills)
-                </td>
-                {rates.map((r) => (
-                  <td key={r} className="text-end">
-                    {money(data.totals.amounts?.[r])}
-                  </td>
-                ))}
-                <td className="text-end">{money(data.totals.total)}</td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
+      {data && (
+        <p className="hint" style={{ fontWeight: 700 }}>
+          Report total ({data.totals.bill_count} bills):{' '}
+          {rates.map((rate) => `${rate}% ${money(data.totals.amounts?.[rate])}`).join(' · ')} · Total{' '}
+          {money(data.totals.total)}
+        </p>
+      )}
+      <ErpDataGrid
+        storageKey="generp-daily-collection-report"
+        columns={reportColumns}
+        rows={reportRows}
+        rowKey={(row) => row.gridId}
+        emptyMessage="No bills in this range"
+      />
 
       {data?.payment_rows && data.payment_rows.length > 0 && (
         <p className="hint" style={{ fontWeight: 700, marginTop: 12 }}>
@@ -366,61 +365,20 @@ export function DailyCollectionReportPage() {
         <div className="modal-backdrop" onClick={() => setDayBills(null)}>
           <div className="modal wide" onClick={(e) => e.stopPropagation()}>
             <h2>Bills — {dayBills.date}</h2>
-            <ListPager
-              topRight
-              page={billPager.page}
-              totalPages={billPager.totalPages}
-              total={billPager.total}
-              pageSize={billPager.pageSize}
-              onPage={billPager.setPage}
+            <p className="hint" style={{ fontWeight: 700 }}>
+              Total ({dayBills.totals.bill_count} bills):{' '}
+              {dayBills.gst_rates
+                .map((rate) => `${rate}% ${money(dayBills.totals.amounts?.[rate])}`)
+                .join(' · ')}{' '}
+              · Total {money(dayBills.totals.total)}
+            </p>
+            <ErpDataGrid
+              storageKey="generp-daily-collection-day-bills"
+              columns={billColumns}
+              rows={billRows}
+              rowKey={(bill) => bill.gridId}
+              emptyMessage="No bills for this day"
             />
-            <div className="table-scroll">
-              <table className="table data-table report-table">
-                <thead>
-                  <tr>
-                    <th>Bill No</th>
-                    <th>Type</th>
-                    <th>Customer</th>
-                    {dayBills.gst_rates.map((r) => (
-                      <th key={r} className="text-end">
-                        {r}%
-                      </th>
-                    ))}
-                    <th className="text-end">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {billPager.pageRows.map((b) => (
-                    <tr key={b.id} className="clickable-row" onClick={() => void openBill(b)}>
-                      <td>
-                        <button type="button" className="link-btn">
-                          {b.voucher_no}
-                        </button>
-                      </td>
-                      <td>{b.voucher_type}</td>
-                      <td>{b.party_name || 'Walk-in'}</td>
-                      {dayBills.gst_rates.map((r) => (
-                        <td key={r} className="text-end">
-                          {money(b.amounts?.[r])}
-                        </td>
-                      ))}
-                      <td className="text-end">{money(b.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={3}>Total ({dayBills.totals.bill_count})</td>
-                    {dayBills.gst_rates.map((r) => (
-                      <td key={r} className="text-end">
-                        {money(dayBills.totals.amounts?.[r])}
-                      </td>
-                    ))}
-                    <td className="text-end">{money(dayBills.totals.total)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setDayBills(null)}>
                 Close

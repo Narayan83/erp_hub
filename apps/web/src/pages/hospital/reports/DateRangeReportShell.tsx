@@ -1,5 +1,6 @@
 import { Fragment, ReactNode, useState } from 'react'
 import { api } from '../../../api/client'
+import { ErpDataGrid } from '../../../components/ErpDataGrid'
 import { listAll } from '../billing/paged'
 import '../billing/hms-master.css'
 
@@ -162,55 +163,20 @@ type ShellProps<T> = {
   runLabel?: string
 }
 
-function ReportTable({ model }: { model: ReportTableModel }) {
+function ReportTable({ model, storageKey }: { model: ReportTableModel; storageKey: string }) {
   return (
     <div style={{ marginBottom: 10 }}>
       {model.title ? <div style={{ fontWeight: 700, margin: '4px 0' }}>{model.title}</div> : null}
-      <div className="hms-table-wrap" style={{ maxHeight: 'none' }}>
-        <table className="hms-table">
-          <thead>
-            <tr>
-              {model.columns.map((c) => (
-                <th key={c.key} style={{ textAlign: c.align ?? 'left' }}>
-                  {c.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {model.rows.length === 0 ? (
-              <tr style={{ cursor: 'default' }}>
-                <td colSpan={model.columns.length} style={{ textAlign: 'center', color: '#64748b' }}>
-                  No records
-                </td>
-              </tr>
-            ) : (
-              model.rows.map((row, i) =>
-                row.kind === 'group' ? (
-                  <tr key={i} style={{ cursor: 'default', background: '#e8eef6', fontWeight: 700 }}>
-                    <td colSpan={model.columns.length}>{row.cells[model.columns[0].key]}</td>
-                  </tr>
-                ) : (
-                  <tr
-                    key={i}
-                    style={{
-                      cursor: 'default',
-                      fontWeight: row.kind ? 700 : undefined,
-                      background: row.kind === 'total' ? '#dbeafe' : row.kind === 'subtotal' ? '#f1f5f9' : undefined,
-                    }}
-                  >
-                    {model.columns.map((c) => (
-                      <td key={c.key} style={{ textAlign: c.align ?? 'left' }}>
-                        {row.cells[c.key] ?? ''}
-                      </td>
-                    ))}
-                  </tr>
-                ),
-              )
-            )}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataGrid
+        storageKey={storageKey}
+        columns={model.columns.map((column) => ({
+          ...column,
+          value: (row: ReportRow) => row.cells[column.key] ?? '',
+        }))}
+        rows={model.rows}
+        rowKind={(row) => row.kind}
+        rowKey={(_, index) => `${storageKey}-${index}`}
+      />
     </div>
   )
 }
@@ -365,7 +331,10 @@ export function DateRangeReportShell<T>({
           <span className="hms-box-title">Report</span>
           {tables.map((t, i) => (
             <Fragment key={t.key ?? i}>
-              <ReportTable model={t} />
+              <ReportTable
+                model={t}
+                storageKey={`${endpoint}:${t.key ?? `table-${i}`}`}
+              />
             </Fragment>
           ))}
           {renderSummary ? renderSummary(data) : null}

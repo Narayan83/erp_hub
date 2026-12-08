@@ -1,17 +1,41 @@
 :root {
-  /* Match Sidebar slate / light blue base (#eef3fb + accent #2563eb) */
+  --erp-font-family: "Inter", "Segoe UI", "Noto Sans Kannada", system-ui, sans-serif;
+  --erp-font-size: 10px;
+  --erp-control-font-size: 13px;
+  --erp-control-height: 22px;
+  --erp-control-padding: 2px 8px;
+  --erp-control-border: #94a3b8;
+  --erp-radius: 4px;
   --erp-bg: #eef3fb;
   --erp-ink: #14213d;
   --erp-accent: #2563eb;
+  --erp-accent-hover: #1d4ed8;
   --erp-accent-soft: rgba(37, 99, 235, 0.12);
   --erp-panel: #ffffff;
   --erp-line: rgba(30, 58, 110, 0.12);
   --erp-muted: #7a89a6;
+  --erp-danger: #b91c1c;
+  --erp-grid-font-size: 10px;
+  --erp-grid-cell-padding: 1px 6px;
+  --erp-grid-header-height: 20px;
+  --erp-grid-filter-height: 17px;
+  --erp-grid-border: #94a3b8;
+  --erp-grid-cell-border: #cbd5e1;
+  --erp-grid-header: #e8eef6;
+  --erp-grid-header-hover: #dbeafe;
+  --erp-grid-row-alt: #f8fafc;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-font-size);
   color: var(--erp-ink);
   background:
     radial-gradient(1200px 500px at 10% -10%, #dbe7f8 0%, transparent 55%),
@@ -76,14 +100,10 @@ body {
   width: min(420px, 100%);
 }
 
-html[data-product='kramcop'] .login-wrap {
-  background: linear-gradient(165deg, #142033, #0f766e);
-}
-
 html[data-product='kramcop'] .btn-erp,
 html[data-product='kramcop'] .btn-erp:hover {
-  background: #0f766e;
-  border-color: #0f766e;
+  background: var(--erp-accent);
+  border-color: var(--erp-accent);
 }
 
 .btn-erp {
@@ -99,26 +119,26 @@ html[data-product='kramcop'] .btn-erp:hover {
 }
 
 .product-kramcop {
-  --erp-accent: #0f766e;
-  --erp-accent-soft: rgba(15, 118, 110, 0.14);
-  --erp-bg: #e7f3f1;
+  --erp-accent: #2563eb;
+  --erp-accent-soft: rgba(37, 99, 235, 0.12);
+  --erp-bg: #eef3fb;
 }
 
 .product-kramcop.erp-shell,
 .product-kramcop .erp-main {
-  background: #e7f3f1;
+  background: var(--erp-bg);
 }
 
 .product-kramcop .btn-erp:hover {
-  background: #0d9488;
-  border-color: #0d9488;
+  background: var(--erp-accent-hover);
+  border-color: var(--erp-accent-hover);
 }
 
 .product-kramcop .sb {
-  --accent: #2dd4bf;
-  --accent-soft: rgba(45, 212, 191, 0.22);
-  --active-bg: linear-gradient(90deg, rgba(45, 212, 191, 0.28), rgba(255, 255, 255, 0.04));
-  --active-ring: rgba(45, 212, 191, 0.4);
+  --accent: var(--erp-accent);
+  --accent-soft: var(--erp-accent-soft);
+  --active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(255, 255, 255, 0.04));
+  --active-ring: rgba(37, 99, 235, 0.35);
 }
 
 .text-secondary {

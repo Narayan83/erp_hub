@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -59,10 +59,13 @@ class PharmacySaleBillRepository(BaseRepository[PharmacySaleBill]):
         *,
         bill_kind: str,
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 10,
         search: str | None = None,
         from_date: date | None = None,
         to_date: date | None = None,
+        column_filters: dict[str, str] | None = None,
+        sort: str = "bill_date",
+        sort_dir: str = "desc",
     ) -> tuple[list[tuple[PharmacySaleBill, int]], int]:
         line_count = (
             select(func.count(PharmacySaleBillLine.id))
@@ -85,6 +88,35 @@ class PharmacySaleBillRepository(BaseRepository[PharmacySaleBill]):
                 PharmacySaleBill.bill_no.ilike(like)
                 | PharmacySaleBill.patient_name.ilike(like)
             )
+        filter_columns = {
+            "bill_no": PharmacySaleBill.bill_no,
+            "bill_date": PharmacySaleBill.bill_date,
+            "party_name": PharmacySaleBill.patient_name,
+            "invoice_no": literal(""),
+            "item_count": line_count,
+            "gross_amount": PharmacySaleBill.gross_amount,
+            "discount_amount": PharmacySaleBill.discount_amount,
+            "net_amount": PharmacySaleBill.net_amount,
+            "status": PharmacySaleBill.status,
+        }
+        for key, value in (column_filters or {}).items():
+            column = filter_columns.get(key)
+            term = value.strip()
+            if column is not None and term:
+                filters.append(cast(column, String).ilike(f"%{term}%"))
+        sort_columns = {
+            "bill_no": PharmacySaleBill.bill_no,
+            "bill_date": PharmacySaleBill.bill_date,
+            "party_name": PharmacySaleBill.patient_name,
+            "invoice_no": literal(""),
+            "item_count": line_count,
+            "gross_amount": PharmacySaleBill.gross_amount,
+            "discount_amount": PharmacySaleBill.discount_amount,
+            "net_amount": PharmacySaleBill.net_amount,
+            "status": PharmacySaleBill.status,
+        }
+        sort_column = sort_columns.get(sort, PharmacySaleBill.bill_date)
+        order = sort_column.asc() if sort_dir == "asc" else sort_column.desc()
 
         count_result = await self.session.execute(
             select(func.count()).select_from(PharmacySaleBill).where(*filters)
@@ -94,11 +126,7 @@ class PharmacySaleBillRepository(BaseRepository[PharmacySaleBill]):
         result = await self.session.execute(
             select(PharmacySaleBill, func.coalesce(line_count, 0))
             .where(*filters)
-            .order_by(
-                PharmacySaleBill.bill_date.desc(),
-                PharmacySaleBill.created_at.desc(),
-                PharmacySaleBill.bill_no.desc(),
-            )
+            .order_by(order, PharmacySaleBill.created_at.desc(), PharmacySaleBill.bill_no.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -148,10 +176,13 @@ class PharmacyPurchaseBillRepository(BaseRepository[PharmacyPurchaseBill]):
         *,
         bill_kind: str,
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 10,
         search: str | None = None,
         from_date: date | None = None,
         to_date: date | None = None,
+        column_filters: dict[str, str] | None = None,
+        sort: str = "bill_date",
+        sort_dir: str = "desc",
     ) -> tuple[list[tuple[PharmacyPurchaseBill, int, str | None]], int]:
         line_count = (
             select(func.count(PharmacyPurchaseBillLine.id))
@@ -176,6 +207,35 @@ class PharmacyPurchaseBillRepository(BaseRepository[PharmacyPurchaseBill]):
                 | PharmacySupplier.name.ilike(like)
                 | PharmacySupplier.code.ilike(like)
             )
+        filter_columns = {
+            "bill_no": PharmacyPurchaseBill.bill_no,
+            "bill_date": PharmacyPurchaseBill.bill_date,
+            "party_name": PharmacySupplier.name,
+            "invoice_no": PharmacyPurchaseBill.invoice_no,
+            "item_count": line_count,
+            "gross_amount": PharmacyPurchaseBill.gross_amount,
+            "discount_amount": PharmacyPurchaseBill.discount_amount,
+            "net_amount": PharmacyPurchaseBill.net_amount,
+            "status": PharmacyPurchaseBill.status,
+        }
+        for key, value in (column_filters or {}).items():
+            column = filter_columns.get(key)
+            term = value.strip()
+            if column is not None and term:
+                filters.append(cast(column, String).ilike(f"%{term}%"))
+        sort_columns = {
+            "bill_no": PharmacyPurchaseBill.bill_no,
+            "bill_date": PharmacyPurchaseBill.bill_date,
+            "party_name": PharmacySupplier.name,
+            "invoice_no": PharmacyPurchaseBill.invoice_no,
+            "item_count": line_count,
+            "gross_amount": PharmacyPurchaseBill.gross_amount,
+            "discount_amount": PharmacyPurchaseBill.discount_amount,
+            "net_amount": PharmacyPurchaseBill.net_amount,
+            "status": PharmacyPurchaseBill.status,
+        }
+        sort_column = sort_columns.get(sort, PharmacyPurchaseBill.bill_date)
+        order = sort_column.asc() if sort_dir == "asc" else sort_column.desc()
 
         count_query = (
             select(func.count())
@@ -194,11 +254,7 @@ class PharmacyPurchaseBillRepository(BaseRepository[PharmacyPurchaseBill]):
             )
             .outerjoin(PharmacySupplier, PharmacyPurchaseBill.supplier_id == PharmacySupplier.id)
             .where(*filters)
-            .order_by(
-                PharmacyPurchaseBill.bill_date.desc(),
-                PharmacyPurchaseBill.created_at.desc(),
-                PharmacyPurchaseBill.bill_no.desc(),
-            )
+            .order_by(order, PharmacyPurchaseBill.created_at.desc(), PharmacyPurchaseBill.bill_no.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel, type SpreadsheetFormat } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
 import type { Lot, Party, Product } from '../../generpTypes'
 
@@ -71,6 +70,8 @@ type MoveRow = {
   bal_rate: number
   bal_amt: number
 }
+
+type MoveGridRow = MoveRow & { gridId: string; gridKind?: 'total' }
 
 const TITLES: Record<Mode, string> = {
   barcode: 'Barcode Details',
@@ -155,11 +156,6 @@ export function StockDetailReportsPage({ mode }: { mode: Mode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
-  const shownItems = useMemo(() => itemRows, [itemRows])
-  const itemPager = useClientPager(shownItems, query, TABLE_PAGE_SIZE)
-  const movePager = useClientPager(moveRows, `${supplierId}${productId}${lotId}`, TABLE_PAGE_SIZE)
-  const barcodePager = useClientPager(barcodeReport?.rows || [], status, TABLE_PAGE_SIZE)
-
   const exportReport = (format: SpreadsheetFormat) => {
     if (mode === 'barcode') {
       downloadExcel('barcode-stock', {
@@ -230,6 +226,106 @@ export function StockDetailReportsPage({ mode }: { mode: Mode }) {
     return totals
   }, [moveRows])
 
+  const barcodeRows = (barcodeReport?.rows || []).map((row, index) => ({
+    ...row,
+    gridId: `${row.barcode}-${row.date}-${index}`,
+  }))
+  const barcodeColumns: ErpGridColumn<(typeof barcodeRows)[number]>[] = [
+    { key: 'date', label: 'Date', value: (row) => String(row.date || '').slice(0, 10), sortValue: (row) => row.date },
+    { key: 'lot_name', label: 'Lot Name', value: (row) => row.lot_name },
+    { key: 'product_name', label: 'Product Name', value: (row) => row.product_name },
+    { key: 'barcode', label: 'Barcode', value: (row) => row.barcode },
+    { key: 'cost_price', label: 'Cost Price', align: 'right', value: (row) => fmt(row.cost_price), sortValue: (row) => row.cost_price },
+    { key: 'sale_rate', label: 'Basic Sale Rate', align: 'right', value: (row) => n(row.sale_rate), sortValue: (row) => row.sale_rate },
+    { key: 'disc_pct', label: 'Sale Discount %', align: 'right', value: (row) => n(row.disc_pct), sortValue: (row) => row.disc_pct },
+    { key: 'net_sale_rate', label: 'Net Sale Rate', align: 'right', value: (row) => n(row.net_sale_rate), sortValue: (row) => row.net_sale_rate },
+    { key: 'qty', label: 'Qty', align: 'right', value: (row) => fmt(row.qty, 0), sortValue: (row) => row.qty },
+  ]
+  const itemColumns: ErpGridColumn<ItemRow>[] = [
+    { key: 'product_code', label: 'Code', value: (row) => row.product_code },
+    { key: 'product_name', label: 'Name', value: (row) => row.product_name },
+    { key: 'barcode_count', label: 'Barcodes', align: 'right', value: (row) => row.barcode_count, sortValue: (row) => row.barcode_count },
+    { key: 'qty_in', label: 'Qty In', align: 'right', value: (row) => fmt(row.qty_in, 3), sortValue: (row) => row.qty_in },
+    { key: 'qty_sold', label: 'Sold', align: 'right', value: (row) => fmt(row.qty_sold, 3), sortValue: (row) => row.qty_sold },
+    { key: 'qty_remaining', label: 'Balance', align: 'right', value: (row) => fmt(row.qty_remaining, 3), sortValue: (row) => row.qty_remaining },
+    { key: 'purchase_value', label: 'Purchase Value', align: 'right', value: (row) => fmt(row.purchase_value), sortValue: (row) => row.purchase_value },
+    { key: 'sales_value', label: 'Sales Value', align: 'right', value: (row) => fmt(row.sales_value), sortValue: (row) => row.sales_value },
+    { key: 'balance_value', label: 'Balance Value', align: 'right', value: (row) => fmt(row.balance_value), sortValue: (row) => row.balance_value },
+  ]
+  const moveGridRows: MoveGridRow[] = [
+    ...moveRows.map((row, index) => ({ ...row, gridId: `row-${index}` })),
+    {
+      lot_name: 'Total',
+      date: null,
+      product_code: '',
+      product_name: '',
+      p_qty: moveTotals.p_qty,
+      p_rate: 0,
+      p_amt: moveTotals.p_amt,
+      pr_qty: moveTotals.pr_qty,
+      pr_rate: 0,
+      pr_amt: moveTotals.pr_amt,
+      s_qty: moveTotals.s_qty,
+      s_rate: 0,
+      s_amt: moveTotals.s_amt,
+      sr_qty: moveTotals.sr_qty,
+      sr_rate: 0,
+      sr_amt: moveTotals.sr_amt,
+      ti_qty: moveTotals.ti_qty,
+      ti_rate: 0,
+      ti_amt: moveTotals.ti_amt,
+      to_qty: moveTotals.to_qty,
+      to_rate: 0,
+      to_amt: moveTotals.to_amt,
+      bal_qty: moveTotals.bal_qty,
+      bal_rate: 0,
+      bal_amt: moveTotals.bal_amt,
+      gridId: 'total',
+      gridKind: 'total',
+    },
+  ]
+  const movementColumn = (
+    key: keyof MoveRow,
+    label: string,
+    precision = 2,
+  ): ErpGridColumn<MoveGridRow> => ({
+    key,
+    label,
+    align: 'right',
+    value: (row) =>
+      row.gridKind === 'total' && key.endsWith('_rate')
+        ? ''
+        : fmt(Number(row[key] || 0), precision),
+    sortValue: (row) => Number(row[key] || 0),
+  })
+  const movementColumns: ErpGridColumn<MoveGridRow>[] = [
+    { key: 'lot_name', label: 'Lot', value: (row) => row.lot_name },
+    { key: 'date', label: 'Date', value: (row) => String(row.date || '').slice(0, 10), sortValue: (row) => row.date || '' },
+    { key: 'product_code', label: 'Code', value: (row) => row.product_code },
+    { key: 'product_name', label: 'Product', value: (row) => row.product_name },
+    movementColumn('p_qty', 'Purchase Qty', 0),
+    movementColumn('p_rate', 'Purchase Rate'),
+    movementColumn('p_amt', 'Purchase Amount'),
+    movementColumn('pr_qty', 'Purchase Return Qty', 0),
+    movementColumn('pr_rate', 'Purchase Return Rate'),
+    movementColumn('pr_amt', 'Purchase Return Amount'),
+    movementColumn('s_qty', 'Sales Qty', 0),
+    movementColumn('s_rate', 'Sales Rate'),
+    movementColumn('s_amt', 'Sales Amount'),
+    movementColumn('sr_qty', 'Sales Return Qty', 0),
+    movementColumn('sr_rate', 'Sales Return Rate'),
+    movementColumn('sr_amt', 'Sales Return Amount'),
+    movementColumn('ti_qty', 'Transfer In Qty', 0),
+    movementColumn('ti_rate', 'Transfer In Rate'),
+    movementColumn('ti_amt', 'Transfer In Amount'),
+    movementColumn('to_qty', 'Transfer Out Qty', 0),
+    movementColumn('to_rate', 'Transfer Out Rate'),
+    movementColumn('to_amt', 'Transfer Out Amount'),
+    movementColumn('bal_qty', 'Balance Qty', 0),
+    movementColumn('bal_rate', 'Balance Rate'),
+    movementColumn('bal_amt', 'Balance Amount'),
+  ]
+
   return (
     <div className="settings-page">
       <div className="settings-title-row">
@@ -268,39 +364,12 @@ export function StockDetailReportsPage({ mode }: { mode: Mode }) {
               View
             </button>
           </div>
-          <div className="table-wrap">
-            <table className="table data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Lot Name</th>
-                  <th>Product Name</th>
-                  <th>Barcode</th>
-                  <th>Cost price</th>
-                  <th>Basic Sl rate</th>
-                  <th>Sale dis %</th>
-                  <th>Net Sale rate</th>
-                  <th>Qty</th>
-                </tr>
-              </thead>
-              <tbody>
-                {barcodePager.pageRows.map((row) => (
-                  <tr key={`${row.barcode}-${row.date}`}>
-                    <td>{String(row.date || '').slice(0, 10)}</td>
-                    <td>{row.lot_name}</td>
-                    <td>{row.product_name}</td>
-                    <td>{row.barcode}</td>
-                    <td className="num">{fmt(row.cost_price)}</td>
-                    <td className="num">{n(row.sale_rate)}</td>
-                    <td className="num">{n(row.disc_pct)}</td>
-                    <td className="num">{n(row.net_sale_rate)}</td>
-                    <td className="num">{fmt(row.qty, 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ListPager page={barcodePager.page} totalPages={barcodePager.totalPages} total={barcodePager.total} pageSize={barcodePager.pageSize} onPage={barcodePager.setPage} />
+          <ErpDataGrid
+            storageKey="generp-barcode-stock-report"
+            columns={barcodeColumns}
+            rows={barcodeRows}
+            rowKey={(row) => row.gridId}
+          />
           {barcodeReport ? (
             <div className="settings-field-row">
               <span>Total Purchase Value {fmt(barcodeReport.purchase_value)}</span>
@@ -334,39 +403,12 @@ export function StockDetailReportsPage({ mode }: { mode: Mode }) {
               View
             </button>
           </div>
-          <div className="table-wrap">
-            <table className="table data-table">
-              <thead>
-                <tr>
-                  <th>Code</th>
-                  <th>Name</th>
-                  <th>Barcodes</th>
-                  <th>Qty in</th>
-                  <th>Sold</th>
-                  <th>Balance</th>
-                  <th>Purchase value</th>
-                  <th>Sales value</th>
-                  <th>Balance value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {itemPager.pageRows.map((row) => (
-                  <tr key={row.product_id}>
-                    <td>{row.product_code}</td>
-                    <td>{row.product_name}</td>
-                    <td className="num">{row.barcode_count}</td>
-                    <td className="num">{fmt(row.qty_in, 3)}</td>
-                    <td className="num">{fmt(row.qty_sold, 3)}</td>
-                    <td className="num">{fmt(row.qty_remaining, 3)}</td>
-                    <td className="num">{fmt(row.purchase_value)}</td>
-                    <td className="num">{fmt(row.sales_value)}</td>
-                    <td className="num">{fmt(row.balance_value)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ListPager page={itemPager.page} totalPages={itemPager.totalPages} total={itemPager.total} pageSize={itemPager.pageSize} onPage={itemPager.setPage} />
+          <ErpDataGrid
+            storageKey="generp-item-stock-report"
+            columns={itemColumns}
+            rows={itemRows}
+            rowKey={(row) => row.product_id}
+          />
         </>
       ) : null}
 
@@ -414,88 +456,13 @@ export function StockDetailReportsPage({ mode }: { mode: Mode }) {
               Stock report
             </button>
           </div>
-          <div className="table-wrap">
-            <table className="table data-table">
-              <thead>
-                <tr>
-                  <th rowSpan={2}>Lot</th>
-                  <th rowSpan={2}>Date</th>
-                  <th rowSpan={2}>Code</th>
-                  <th rowSpan={2}>Product</th>
-                  <th colSpan={3}>Purchase</th>
-                  <th colSpan={3}>Purchase Return</th>
-                  <th colSpan={3}>Sales</th>
-                  <th colSpan={3}>Sales Return</th>
-                  <th colSpan={3}>Transfer In</th>
-                  <th colSpan={3}>Transfer Out</th>
-                  <th colSpan={3}>Balance</th>
-                </tr>
-                <tr>
-                  {Array.from({ length: 21 }, (_, i) => (
-                    <th key={`sub-${i}`}>{['Qty', 'Rate', 'Amt'][i % 3]}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {movePager.pageRows.map((row, i) => (
-                  <tr key={`${row.lot_name}-${row.product_code}-${i}`}>
-                    <td>{row.lot_name}</td>
-                    <td>{String(row.date || '').slice(0, 10)}</td>
-                    <td>{row.product_code}</td>
-                    <td>{row.product_name}</td>
-                    <td className="num">{fmt(row.p_qty, 0)}</td>
-                    <td className="num">{fmt(row.p_rate)}</td>
-                    <td className="num">{fmt(row.p_amt)}</td>
-                    <td className="num">{fmt(row.pr_qty, 0)}</td>
-                    <td className="num">{fmt(row.pr_rate)}</td>
-                    <td className="num">{fmt(row.pr_amt)}</td>
-                    <td className="num">{fmt(row.s_qty, 0)}</td>
-                    <td className="num">{fmt(row.s_rate)}</td>
-                    <td className="num">{fmt(row.s_amt)}</td>
-                    <td className="num">{fmt(row.sr_qty, 0)}</td>
-                    <td className="num">{fmt(row.sr_rate)}</td>
-                    <td className="num">{fmt(row.sr_amt)}</td>
-                    <td className="num">{fmt(row.ti_qty, 0)}</td>
-                    <td className="num">{fmt(row.ti_rate)}</td>
-                    <td className="num">{fmt(row.ti_amt)}</td>
-                    <td className="num">{fmt(row.to_qty, 0)}</td>
-                    <td className="num">{fmt(row.to_rate)}</td>
-                    <td className="num">{fmt(row.to_amt)}</td>
-                    <td className="num">{fmt(row.bal_qty, 0)}</td>
-                    <td className="num">{fmt(row.bal_rate)}</td>
-                    <td className="num">{fmt(row.bal_amt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={4}>Total</td>
-                  <td className="num">{fmt(moveTotals.p_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.p_amt)}</td>
-                  <td className="num">{fmt(moveTotals.pr_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.pr_amt)}</td>
-                  <td className="num">{fmt(moveTotals.s_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.s_amt)}</td>
-                  <td className="num">{fmt(moveTotals.sr_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.sr_amt)}</td>
-                  <td className="num">{fmt(moveTotals.ti_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.ti_amt)}</td>
-                  <td className="num">{fmt(moveTotals.to_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.to_amt)}</td>
-                  <td className="num">{fmt(moveTotals.bal_qty, 0)}</td>
-                  <td />
-                  <td className="num">{fmt(moveTotals.bal_amt)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <ListPager page={movePager.page} totalPages={movePager.totalPages} total={movePager.total} pageSize={movePager.pageSize} onPage={movePager.setPage} />
+          <ErpDataGrid
+            storageKey="generp-stock-movement-report"
+            columns={movementColumns}
+            rows={moveGridRows}
+            rowKey={(row) => row.gridId}
+            rowKind={(row) => row.gridKind}
+          />
         </>
       ) : null}
     </div>

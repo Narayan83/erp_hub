@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt } from '../../lib/generp/saleBillMath'
 import type { StockBalance } from '../../generpTypes'
 
@@ -33,7 +32,18 @@ export function StockBalancesPage() {
     void load()
   }, [load])
 
-  const pager = useClientPager(rows, query, TABLE_PAGE_SIZE)
+  const columns: ErpGridColumn<StockBalance>[] = [
+    { key: 'product_code', label: 'Code', value: (row) => row.product_code || '—' },
+    { key: 'product_name', label: 'Product', value: (row) => row.product_name || '—' },
+    { key: 'unit', label: 'Unit', value: (row) => row.unit || '—' },
+    {
+      key: 'current_stock',
+      label: 'Current Stock',
+      align: 'right',
+      value: (row) => fmt(Number(row.current_stock), 3),
+      sortValue: (row) => Number(row.current_stock || 0),
+    },
+  ]
 
   return (
     <div className="settings-page">
@@ -84,41 +94,13 @@ export function StockBalancesPage() {
       </div>
 
       <div className="card">
-        <ListPager
-          topRight
-          page={pager.page}
-          totalPages={pager.totalPages}
-          total={pager.total}
-          pageSize={pager.pageSize}
-          onPage={pager.setPage}
+        <ErpDataGrid
+          storageKey="generp-consolidated-stock"
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.product_id}
+          emptyMessage="No products found."
         />
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Product</th>
-              <th>Unit</th>
-              <th style={{ textAlign: 'right' }}>Current Stock</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={4} className="hint">
-                  No products found.
-                </td>
-              </tr>
-            )}
-            {pager.pageRows.map((r) => (
-              <tr key={r.product_id}>
-                <td>{r.product_code || '—'}</td>
-                <td>{r.product_name || '—'}</td>
-                <td>{r.unit || '—'}</td>
-                <td style={{ textAlign: 'right' }}>{fmt(Number(r.current_stock), 3)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   )

@@ -4,14 +4,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
-from sqlalchemy import delete, func, select
+from sqlalchemy import String, case, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.kramcop.kc.core.database import get_db
 from modules.kramcop.kc.core.security import get_current_user
 from modules.kramcop.kc.models.auth import User
 from modules.kramcop.kc.models.masters import Category, Company, Role, RoleMenu, ShareType, UserRole
-from modules.kramcop.kc.models.member import Member
+from modules.kramcop.kc.models.member import Member, Transaction
 from modules.kramcop.kc.schemas import (
     AuditOut,
     CategoryIn,
@@ -35,6 +35,7 @@ from modules.kramcop.kc.services.audit import list_audit, write_audit
 from modules.kramcop.kc.services.auth import create_user, get_setting, list_users, set_setting, to_user_info, update_user
 from modules.kramcop.kc.services.ledger import balances_by_acno, balances_by_acno_share_type
 from modules.kramcop.kc.services.members import compose_name_en, compose_name_kn
+from modules.kramcop.kc.services.shares import SHARE_ADD, SHARE_DEL
 
 router = APIRouter()
 
@@ -328,11 +329,33 @@ async def users_delete(user_id: UUID, session: AsyncSession = Depends(get_db), u
 @router.get("/audit")
 async def audit_list(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(10, ge=1, le=200),
+    f_created_at: str = "",
+    f_username: str = "",
+    f_action: str = "",
+    f_entity: str = "",
+    f_entity_id: str = "",
+    f_detail: str = "",
+    sort_by: str = "created_at",
+    sort_dir: str = "desc",
     session: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    rows, total = await list_audit(session, page, page_size)
+    rows, total = await list_audit(
+        session,
+        page,
+        page_size,
+        filters={
+            "created_at": f_created_at,
+            "username": f_username,
+            "action": f_action,
+            "entity": f_entity,
+            "entity_id": f_entity_id,
+            "detail": f_detail,
+        },
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+    )
     return {"items": [AuditOut.model_validate(r) for r in rows], "total": total, "page": page}
 
 
@@ -340,21 +363,101 @@ async def audit_list(
 async def share_schedule(
     q: str = "",
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(10, ge=1, le=200),
+    f_acno: str = "",
+    f_name: str = "",
+    f_mobile: str = "",
+    f_share_nos: str = "",
+    f_addition: str = "",
+    f_deletion: str = "",
+    f_balance: str = "",
+    sort_by: str = "acno",
+    sort_dir: str = "asc",
     session: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    from modules.kramcop.kc.services.members import search_filter
-
-    stmt = select(Member)
-    count_stmt = select(func.count(Member.id))
+    stats = (
+        select(
+            Transaction.acno.label("acno"),
+            func.coalesce(
+                func.sum(case((Transaction.kind == SHARE_ADD, Transaction.amount), else_=0)),
+                0,
+            ).label("addition"),
+            func.coalesce(
+                func.sum(case((Transaction.kind == SHARE_DEL, Transaction.amount), else_=0)),
+                0,
+            ).label("deletion"),
+        )
+        .where(Transaction.kind.in_([SHARE_ADD, SHARE_DEL]))
+        .group_by(Transaction.acno)
+        .subquery()
+    )
+    stmt = select(Member).outerjoin(stats, stats.c.acno == Member.acno)
+    count_stmt = select(func.count(Member.id)).select_from(Member).outerjoin(
+        stats, stats.c.acno == Member.acno
+    )
+    filters = []
     if q.strip():
-        filt = search_filter(q)
-        stmt = stmt.where(filt)
-        count_stmt = count_stmt.where(filt)
+        from modules.kramcop.kc.services.members import search_filter
+
+        filters.append(search_filter(q))
+    if f_acno.strip():
+        filters.append(cast(Member.acno, String).ilike(f"%{f_acno.strip()}%"))
+    if f_name.strip():
+        pattern = f"%{f_name.strip()}%"
+        filters.append(
+            func.concat_ws(
+                " ", Member.first_en, Member.second_en, Member.third_en
+            ).ilike(pattern)
+            | func.concat_ws(
+                " ", Member.first_kn, Member.second_kn, Member.third_kn
+            ).ilike(pattern)
+        )
+    if f_mobile.strip():
+        filters.append(Member.mobile.ilike(f"%{f_mobile.strip()}%"))
+    if f_share_nos.strip():
+        filters.append(
+            Member.acno.in_(
+                select(Transaction.acno).where(Transaction.rno.ilike(f"%{f_share_nos.strip()}%"))
+            )
+        )
+    amount_columns = {
+        "addition": stats.c.addition,
+        "deletion": stats.c.deletion,
+        "balance": stats.c.addition - stats.c.deletion,
+    }
+    for key, raw_value in (
+        ("addition", f_addition),
+        ("deletion", f_deletion),
+        ("balance", f_balance),
+    ):
+        if raw_value.strip():
+            amount_text = func.to_char(
+                func.round(func.coalesce(amount_columns[key], 0), 2),
+                "FM999999999999990.00",
+            )
+            filters.append(amount_text.ilike(f"%{raw_value.strip()}%"))
+    if filters:
+        stmt = stmt.where(*filters)
+        count_stmt = count_stmt.where(*filters)
+    sort_columns = {
+        "acno": Member.acno,
+        "name": func.concat_ws(" ", Member.first_en, Member.second_en, Member.third_en),
+        "mobile": Member.mobile,
+        "share_nos": Member.acno,
+        "addition": stats.c.addition,
+        "deletion": stats.c.deletion,
+        "balance": stats.c.addition - stats.c.deletion,
+    }
+    sort_column = sort_columns.get(sort_by, Member.acno)
+    ordering = sort_column.desc() if sort_dir.lower() == "desc" else sort_column.asc()
     total = int((await session.execute(count_stmt)).scalar() or 0)
     rows = (
-        await session.execute(stmt.order_by(Member.acno).offset((page - 1) * page_size).limit(page_size))
+        await session.execute(
+            stmt.order_by(ordering, Member.acno.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
     ).scalars().all()
     bals = await balances_by_acno(session, [m.acno for m in rows])
     items = []

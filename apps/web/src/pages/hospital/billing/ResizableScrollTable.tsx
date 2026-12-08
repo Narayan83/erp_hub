@@ -10,8 +10,8 @@ import {
   useState,
 } from 'react'
 
-const ROW_PX = 20
-const HEADER_PX = 20
+const ROW_PX = 18
+const HEADER_PX = 18
 
 type TableProps = {
   children?: ReactNode

@@ -420,6 +420,33 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.bill-designer .bd-field > span.bd-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2mm;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: normal;
+}
+.bill-designer .bd-split-label,
+.bill-designer .bd-split-value {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.bill-designer .bd-split-label {
+  flex: 1 1 auto;
+  text-align: left;
+}
+.bill-designer .bd-split-value {
+  flex: 0 0 auto;
+  margin-left: auto;
+  text-align: right;
+}
 .bill-designer .bd-field.boxed {
   border: 1px solid #000;
 }

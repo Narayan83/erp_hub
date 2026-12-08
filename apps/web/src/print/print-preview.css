@@ -166,6 +166,11 @@
   height: auto;
   min-height: 0;
 }
+.print-preview-window .print-frame-well--page .tpl-preview-stage.is-contain {
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow: auto;
+}
 .print-preview-empty {
   margin: 24px auto;
   color: #64748b;
@@ -178,6 +183,16 @@
   align-items: end;
   margin-top: 8px;
   flex-shrink: 0;
+}
+.print-preview-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.print-preview-zoom span {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .print-preview-window .modal-actions {
   display: flex;

@@ -312,22 +312,43 @@ def _footer_html(fields: list[dict[str, Any]], context: dict[str, Any]) -> str:
     return "".join(bits)
 
 
+def _resolved_id(field: dict[str, Any]) -> str:
+    fid = str(field.get("id") or "")
+    if fid.startswith("copy_"):
+        return str(field.get("source_id") or fid)
+    return fid
+
+
+def _plain_total(field: dict[str, Any]) -> bool:
+    """Captions and notes in the totals band are one piece of text, not label plus amount."""
+    fid = _resolved_id(field)
+    return fid.startswith("static_") or fid in {"computer_note", "signature", "thanks", "bill_title"}
+
+
+def _totals_pair(field: dict[str, Any], context: dict[str, Any]) -> tuple[str, str] | None:
+    """Caption on the left, amount on the right. None hides a zero row."""
+    text = _field_text(field, context)
+    fid = _resolved_id(field)
+    if fid == "adjust_advance" and (
+        context.get("hide_advance_on_bill") or not str(text).strip() or text in {"0.00", "0"}
+    ):
+        return None
+    if fid not in _ALWAYS_TOTALS and (not str(text).strip() or text in {"0.00", "0"}):
+        return None
+    return str(field.get("label") or ""), "" if text is None else str(text)
+
+
 def _placed_body(field: dict[str, Any], context: dict[str, Any], band: str) -> str:
     text = _field_text(field, context)
     if band in {"header", "columns"}:
         return text if band == "header" else str(field.get("label") or "")
-    if band == "totals":
-        if field["id"] == "adjust_advance" and (
-            context.get("hide_advance_on_bill") or not str(text).strip() or text in {"0.00", "0"}
-        ):
+    if band == "totals" and not _plain_total(field):
+        pair = _totals_pair(field, context)
+        if pair is None:
             return ""
-        if field["id"] not in _ALWAYS_TOTALS and (
-            not str(text).strip() or text in {"0.00", "0"}
-        ):
-            return ""
-        label = str(field.get("label") or "")
-        return f"{label}  {text}".strip()
-    if field["id"] in {"computer_note", "thanks", "signature"} or str(field["id"]).startswith("static_"):
+        caption, amount = pair
+        return f"{caption}  {amount}".strip()
+    if _plain_total(field):
         return text
     label = str(field.get("label") or "")
     if str(text).strip():
@@ -498,6 +519,58 @@ def _box(
         "rule": field.get("id") == "signature" and border,
         "band": band,
     }
+
+
+def _append_placed_field(
+    boxes: list[dict[str, Any]],
+    field: dict[str, Any],
+    context: dict[str, Any],
+    band: str,
+    *,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+) -> bool:
+    """One field box. Totals keep the caption and the amount as separate ends of the box."""
+    if band == "totals" and not _plain_total(field):
+        pair = _totals_pair(field, context)
+        if pair is None:
+            return False
+        caption, amount = pair
+        box = _box(
+            field,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            text=f"{caption}  {amount}".strip(),
+            band=band,
+            border=_print_box(field),
+        )
+        box["split"] = True
+        box["caption"] = caption
+        box["amount"] = amount
+        boxes.append(box)
+        return True
+    text = _placed_body(field, context, band)
+    if not str(text).strip():
+        if band == "totals":
+            return False
+        text = str(field.get("label") or "")
+    boxes.append(
+        _box(
+            field,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            text=str(text),
+            band=band,
+            border=_print_box(field),
+        )
+    )
+    return True
 
 
 def _print_box(field: dict[str, Any]) -> bool:
@@ -753,22 +826,15 @@ def _free_sheet_boxes(
                         )
                     )
                 continue
-            text = _placed_body(field, context, band)
-            if not str(text).strip():
-                if band == "totals":
-                    continue
-                text = str(field.get("label") or "")
-            boxes.append(
-                _box(
-                    field,
-                    x=x,
-                    y=y,
-                    width=width,
-                    height=height,
-                    text=str(text),
-                    band=band,
-                    border=_print_box(field),
-                )
+            _append_placed_field(
+                boxes,
+                field,
+                context,
+                band,
+                x=x,
+                y=y,
+                width=width,
+                height=height,
             )
     if not boxes:
         return None
@@ -855,24 +921,17 @@ def _stacked_sheet_boxes(
             height = max(_line_mm(field, band) for field in row)
             emitted = False
             for field in row:
-                text = _placed_body(field, context, band)
-                if not str(text).strip():
-                    if band == "totals":
-                        continue
-                    text = str(field.get("label") or "")
-                emitted = True
-                boxes.append(
-                    _box(
-                        field,
-                        x=left + (_mm(field, "x_mm", "xMm") or 0),
-                        y=y,
-                        width=_mm(field, "width_mm", "widthMm") or 10,
-                        height=height,
-                        text=str(text),
-                        band=band,
-                        border=_print_box(field),
-                    )
-                )
+                if _append_placed_field(
+                    boxes,
+                    field,
+                    context,
+                    band,
+                    x=left + (_mm(field, "x_mm", "xMm") or 0),
+                    y=y,
+                    width=_mm(field, "width_mm", "widthMm") or 10,
+                    height=height,
+                ):
+                    emitted = True
             if emitted:
                 y += height
         y += 0.4
@@ -971,7 +1030,7 @@ def _frame_style(x: float, y: float, w: float, h: float, *, radius: str = "", fi
     return ";".join(parts)
 
 
-def _sheet_box_style(box: dict[str, Any]) -> str:
+def _sheet_box_style(box: dict[str, Any], *, split: bool = False) -> str:
     x = float(box.get("x") or 0)
     y = float(box.get("y") or 0)
     w = float(box.get("w") or 0)
@@ -981,7 +1040,8 @@ def _sheet_box_style(box: dict[str, Any]) -> str:
     align = str(box.get("align") or "left")
     if align not in {"left", "center", "right"}:
         align = "left"
-    justify = {"left": "flex-start", "center": "center", "right": "flex-end"}[align]
+    # Totals: caption stays on the left, amount on the right. The box width is the gap.
+    justify = "space-between" if split else {"left": "flex-start", "center": "center", "right": "flex-end"}[align]
     parts = [
         "position:absolute",
         f"left:{x:g}mm",
@@ -1025,13 +1085,21 @@ def _text_span_style(box: dict[str, Any]) -> str:
 
 
 def _sheet_box_html(box: dict[str, Any]) -> str:
-    text = _esc(box.get("text") or "") or "&nbsp;"
     rule = ""
     if box.get("rule"):
         rule = (
             "<i class='hms-sign' style='position:absolute;left:0.6mm;right:0.6mm;top:0.45mm;"
             f"height:{_RULE_MM}mm;background:#000'></i>"
         )
+    if box.get("split"):
+        caption = _esc(box.get("caption") or "") or "&nbsp;"
+        amount = _esc(box.get("amount") or "")
+        return (
+            f"<div class='hms-box' style='{_sheet_box_style(box, split=True)}'>{rule}"
+            f"<span style='min-width:0;overflow:hidden;white-space:nowrap;margin-right:1.5mm'>{caption}</span>"
+            f"<span style='margin-left:auto;white-space:nowrap;text-align:right'>{amount}</span></div>"
+        )
+    text = _esc(box.get("text") or "") or "&nbsp;"
     return (
         f"<div class='hms-box' style='{_sheet_box_style(box)}'>{rule}"
         f"<span style='{_text_span_style(box)}'>{text}</span></div>"

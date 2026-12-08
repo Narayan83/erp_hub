@@ -1,0 +1,191 @@
+.erp-shell .erp-main,
+.erp-shell .erp-main .app-shell,
+.erp-shell .erp-main .kc-root,
+.erp-shell .erp-main .cf-root,
+.erp-shell .erp-main .hms-page {
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-font-size);
+}
+
+.erp-shell .erp-main label,
+.erp-shell .erp-main .app-shell label,
+.erp-shell .erp-main .kc-root label,
+.erp-shell .erp-main .cf-root label,
+.erp-shell .erp-main .hms-page label {
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-control-font-size);
+}
+
+.erp-shell .erp-main :is(input, select, textarea):not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='color']
+  ),
+.erp-shell .erp-main .app-shell :is(input, select, textarea):not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='color']
+  ),
+.erp-shell .erp-main .kc-root :is(input, select, textarea):not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='color']
+  ),
+.erp-shell .erp-main .cf-root :is(input, select, textarea):not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='color']
+  ),
+.erp-shell .erp-main .hms-page :is(input, select, textarea):not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='color']
+  ) {
+  box-sizing: border-box;
+  min-height: var(--erp-control-height);
+  padding: var(--erp-control-padding);
+  border-color: var(--erp-control-border);
+  border-radius: var(--erp-radius);
+  background-color: var(--erp-panel);
+  color: var(--erp-ink);
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-control-font-size);
+  line-height: 1.2;
+}
+
+.erp-shell .erp-main table,
+.erp-shell .erp-main .app-shell table,
+.erp-shell .erp-main .kc-root table,
+.erp-shell .erp-main .cf-root table,
+.erp-shell .erp-main .hms-page table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--erp-ink);
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-grid-font-size);
+  line-height: 1;
+}
+
+.erp-shell .erp-main th,
+.erp-shell .erp-main td,
+.erp-shell .erp-main .app-shell th,
+.erp-shell .erp-main .app-shell td,
+.erp-shell .erp-main .kc-root th,
+.erp-shell .erp-main .kc-root td,
+.erp-shell .erp-main .cf-root th,
+.erp-shell .erp-main .cf-root td,
+.erp-shell .erp-main .hms-page th,
+.erp-shell .erp-main .hms-page td {
+  padding: var(--erp-grid-cell-padding);
+  border-color: var(--erp-grid-cell-border);
+  vertical-align: middle;
+}
+
+.erp-shell .erp-main th,
+.erp-shell .erp-main .app-shell th,
+.erp-shell .erp-main .kc-root th,
+.erp-shell .erp-main .cf-root th,
+.erp-shell .erp-main .hms-page th {
+  background-color: var(--erp-grid-header);
+}
+
+.erp-shell .erp-main .erp-grid-table thead tr:first-child th {
+  padding: 0;
+}
+
+.erp-shell .erp-main .erp-grid-filters th {
+  padding: 1px 2px;
+}
+
+.erp-shell .erp-main .erp-grid-filters input {
+  min-height: var(--erp-grid-filter-height);
+  height: var(--erp-grid-filter-height);
+  padding: 0 4px;
+  font-size: var(--erp-grid-font-size);
+  line-height: 1;
+}
+
+.erp-shell .erp-main :is(.table-wrap, .table-scroll, .table-responsive, .hms-table-wrap),
+.erp-shell .erp-main .app-shell :is(.table-wrap, .table-scroll, .table-responsive),
+.erp-shell .erp-main .kc-root :is(.table-wrap, .table-scroll, .table-responsive),
+.erp-shell .erp-main .cf-root :is(.table-wrap, .table-scroll, .table-responsive),
+.erp-shell .erp-main .hms-page :is(.hms-table-wrap, .table-wrap, .table-scroll) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  resize: vertical;
+  border-color: var(--erp-grid-border);
+  border-radius: var(--erp-radius);
+}
+
+.erp-shell .erp-main button:not(.erp-grid-height-resizer):not(.erp-grid-column-resizer):not(.erp-grid-sort),
+.erp-shell .erp-main .btn,
+.erp-shell .erp-main .app-shell .btn,
+.erp-shell .erp-main .kc-root .btn,
+.erp-shell .erp-main .cf-root .btn,
+.erp-shell .erp-main .hms-page .hms-btn {
+  min-height: var(--erp-control-height);
+  padding: var(--erp-control-padding);
+  border-radius: var(--erp-radius);
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-control-font-size);
+}
+
+.erp-shell .erp-main :is(.btn-primary, .primary, .hms-btn-primary) {
+  border-color: var(--erp-accent);
+  background-color: var(--erp-accent);
+  color: #fff;
+}
+
+.erp-shell .erp-main :is(.btn-primary, .primary, .hms-btn-primary):hover {
+  border-color: var(--erp-accent-hover);
+  background-color: var(--erp-accent-hover);
+}
+
+.erp-shell .erp-main .erp-grid button:not(.erp-grid-height-resizer):not(.erp-grid-column-resizer):not(.erp-grid-sort) {
+  font-size: var(--erp-grid-font-size);
+}
+
+.erp-shell .erp-main .app-shell,
+.erp-shell .erp-main .kc-root .content,
+.erp-shell .erp-main .cf-root,
+.erp-shell .erp-main .hms-page {
+  min-width: 0;
+}
+
+.erp-shell .erp-main .app-shell {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+}
+
+.erp-shell .erp-main .app-shell.sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.erp-shell .erp-main .kc-root .shell {
+  grid-template-columns: 196px minmax(0, 1fr);
+}
+
+.erp-shell .erp-main .kc-root .shell.nav-collapsed {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.erp-shell .erp-main .cf-root :is(.grid2, .grid3) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .erp-shell .erp-main .cf-root :is(.grid2, .grid3) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

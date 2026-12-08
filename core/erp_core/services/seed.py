@@ -32,6 +32,8 @@ CORE_MENUS: list[tuple[str, str, str | None, int]] = [
     ("print_master", "Print Master", "masters", 3),
     ("print_template_designer", "Bill Template Designer", "masters", 4),
     ("payment_mode_creation", "Payment Modes", "masters", 5),
+    ("menu_creation", "Menu Management", "masters", 6),
+    ("dashboard_shortcut_setup", "Dashboard Shortcuts", "masters", 7),
     ("ledger_master", "Ledger Master", "accounts", 1),
     ("advance_collection", "Advance Collection", "accounts", 2),
     ("adjustment_entry", "Payment / Adjustment", "accounts", 3),

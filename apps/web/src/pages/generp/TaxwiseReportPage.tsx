@@ -3,10 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
 import { PrintPreview } from '../../components/generp/PrintPreview'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel, type SpreadsheetFormat } from '../../lib/generp/exportExcel'
 import { loadBillFormat, saveBillFormat, voucherReportCode } from '../../lib/generp/billFormat'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
 
 type TaxRow = {
@@ -215,11 +214,54 @@ function TaxwiseReportPage({ mode }: { mode: Mode }) {
     )
   }
 
-  const pager = useClientPager(
-    data?.rows || [],
-    `${mode}|${fromDate}|${toDate}|${data?.rows.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
+  const gridRows = (data?.rows || []).map((row, index) => ({
+    ...row,
+    gridId: `${row.voucher_id || 'summary'}-${row.gst_pct}-${index}`,
+  }))
+  const gridColumns: ErpGridColumn<(typeof gridRows)[number]>[] = [
+    ...(isBills
+      ? [
+          {
+            key: 'voucher_date',
+            label: 'Date',
+            value: (row: (typeof gridRows)[number]) => row.voucher_date || '',
+            sortValue: (row: (typeof gridRows)[number]) => row.voucher_date || '',
+          },
+          {
+            key: 'voucher_no',
+            label: 'Bill No',
+            value: (row: (typeof gridRows)[number]) => (
+              <button type="button" className="link-btn" onClick={() => void openBill(row)}>
+                {row.voucher_no || ''}
+              </button>
+            ),
+            sortValue: (row: (typeof gridRows)[number]) => row.voucher_no || '',
+          },
+          {
+            key: 'party_name',
+            label: 'Customer',
+            value: (row: (typeof gridRows)[number]) => row.party_name || 'Walk-in',
+          },
+        ]
+      : []),
+    { key: 'gst_pct', label: 'Tax %', align: 'right', value: (row) => row.gst_pct },
+    ...(
+      [
+        ['taxable', 'Taxable'],
+        ['cgst', 'CGST'],
+        ['sgst', 'SGST'],
+        ['igst', 'IGST'],
+        ['cess', 'Cess'],
+        ['total', 'Total'],
+      ] as const
+    ).map(([key, label]) => ({
+      key,
+      label,
+      align: 'right' as const,
+      value: (row: (typeof gridRows)[number]) => money(row[key]),
+      sortValue: (row: (typeof gridRows)[number]) => Number(row[key] || 0),
+    })),
+  ]
 
   return (
     <div className="settings-page">
@@ -261,84 +303,20 @@ function TaxwiseReportPage({ mode }: { mode: Mode }) {
         <ExportFormatButtons disabled={!data} onExport={exportExcel} />
       </div>
 
-      <div className="table-scroll">
-        <ListPager
-          topRight
-          page={pager.page}
-          totalPages={pager.totalPages}
-          total={pager.total}
-          pageSize={pager.pageSize}
-          onPage={pager.setPage}
-        />
-        <table className="table data-table report-table">
-          <thead>
-            <tr>
-              {isBills && (
-                <>
-                  <th>Date</th>
-                  <th>Bill No</th>
-                  <th>Customer</th>
-                </>
-              )}
-              <th className="text-end">Tax %</th>
-              <th className="text-end">Taxable</th>
-              <th className="text-end">CGST</th>
-              <th className="text-end">SGST</th>
-              <th className="text-end">IGST</th>
-              <th className="text-end">Cess</th>
-              <th className="text-end">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!data?.rows.length && (
-              <tr>
-                <td colSpan={isBills ? 10 : 7} className="text-muted">
-                  No bills in this range
-                </td>
-              </tr>
-            )}
-            {pager.pageRows.map((row, idx) => (
-              <tr
-                key={`${row.voucher_id || 'sum'}-${row.gst_pct}-${idx}`}
-                className={isBills ? 'clickable-row' : undefined}
-                onClick={isBills ? () => void openBill(row) : undefined}
-              >
-                {isBills && (
-                  <>
-                    <td>{row.voucher_date}</td>
-                    <td>
-                      <button type="button" className="link-btn">
-                        {row.voucher_no}
-                      </button>
-                    </td>
-                    <td>{row.party_name || 'Walk-in'}</td>
-                  </>
-                )}
-                <td className="text-end">{row.gst_pct}</td>
-                <td className="text-end">{money(row.taxable)}</td>
-                <td className="text-end">{money(row.cgst)}</td>
-                <td className="text-end">{money(row.sgst)}</td>
-                <td className="text-end">{money(row.igst)}</td>
-                <td className="text-end">{money(row.cess)}</td>
-                <td className="text-end">{money(row.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-          {data && (
-            <tfoot>
-              <tr>
-                <td colSpan={isBills ? 4 : 1}>Total</td>
-                <td className="text-end">{money(data.totals.taxable)}</td>
-                <td className="text-end">{money(data.totals.cgst)}</td>
-                <td className="text-end">{money(data.totals.sgst)}</td>
-                <td className="text-end">{money(data.totals.igst)}</td>
-                <td className="text-end">{money(data.totals.cess)}</td>
-                <td className="text-end">{money(data.totals.total)}</td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
+      {data && (
+        <p className="hint" style={{ fontWeight: 700 }}>
+          Total: Taxable {money(data.totals.taxable)} · CGST {money(data.totals.cgst)} · SGST{' '}
+          {money(data.totals.sgst)} · IGST {money(data.totals.igst)} · Cess {money(data.totals.cess)} · Total{' '}
+          {money(data.totals.total)}
+        </p>
+      )}
+      <ErpDataGrid
+        storageKey={`generp-taxwise-report-${mode}`}
+        columns={gridColumns}
+        rows={gridRows}
+        rowKey={(row) => row.gridId}
+        emptyMessage="No bills in this range"
+      />
 
       {preview && (
         <PrintPreview

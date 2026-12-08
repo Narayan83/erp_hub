@@ -146,6 +146,7 @@ export function CorePrintPreview({
   const orientation = useMemo(() => (html ? orientationFromHtml(html, kind) : 'Loading'), [html, kind])
   const start = useMemo(() => defaultWindowBox(), [])
   const [mode, setMode] = useState<WindowMode>('normal')
+  const [zoomPct, setZoomPct] = useState(100)
   const [frameSize, setFrameSize] = useState(() =>
     kind === 'thermal' ? { width: 312, height: 360 } : kind === 'barcode' ? barcodeFrameGuess(html) : { width: 720, height: 360 },
   )
@@ -356,6 +357,7 @@ export function CorePrintPreview({
                   heightMm={pageInfo.heightMm}
                   maxScale={4}
                   fitMode="contain"
+                  zoomFactor={zoomPct / 100}
                 />
               </div>
             ) : html && kind === 'barcode' ? (
@@ -387,6 +389,34 @@ export function CorePrintPreview({
               <p className="print-preview-empty">{loadError || 'Loading bill…'}</p>
             )}
             <div className="print-toolbar">
+              {html && kind === 'page' && pageInfo ? (
+                <div className="print-preview-zoom" role="group" aria-label="Report preview zoom">
+                  <button
+                    type="button"
+                    className="btn"
+                    title="Zoom out"
+                    aria-label="Zoom out"
+                    disabled={zoomPct <= 50}
+                    onClick={() => setZoomPct((zoom) => Math.max(50, zoom - 10))}
+                  >
+                    −
+                  </button>
+                  <span aria-live="polite">{zoomPct}%</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    title="Zoom in"
+                    aria-label="Zoom in"
+                    disabled={zoomPct >= 200}
+                    onClick={() => setZoomPct((zoom) => Math.min(200, zoom + 10))}
+                  >
+                    +
+                  </button>
+                  <button type="button" className="btn" title="Reset zoom to fit" onClick={() => setZoomPct(100)}>
+                    Fit
+                  </button>
+                </div>
+              ) : null}
               {onBillFormatChange && billFormat ? (
                 <BillFormatSelect value={billFormat} onChange={onFormat} documentCode={reportCode} />
               ) : null}

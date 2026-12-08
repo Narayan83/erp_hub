@@ -404,6 +404,22 @@ const HEADER_LABELED = new Set([
   'hospital_software_id',
 ])
 
+const PLAIN_TOTAL_IDS = new Set(['computer_note', 'signature', 'thanks', 'bill_title'])
+
+/** Totals amount rows: caption on the left, amount on the right. Null for a caption-only field. */
+export function previewTotals(
+  field: Field,
+  sample: Record<string, unknown>,
+): { label: string; value: string } | null {
+  let fid = String(field.id || '')
+  if (fid.startsWith('copy_')) fid = String(field.source_id || fid)
+  if (fid.startsWith('static_') || PLAIN_TOTAL_IDS.has(fid)) return null
+  const label = String(field.label || '')
+  const raw = sample[fid]
+  const value = raw === null || raw === undefined || String(raw).trim() === '' ? label : String(raw)
+  return { label, value }
+}
+
 export function previewText(field: Field, band: string, sample: Record<string, unknown>): string {
   let fid = String(field.id || '')
   if (fid.startsWith('copy_')) {
@@ -427,8 +443,9 @@ export function previewText(field: Field, band: string, sample: Record<string, u
     return text || label
   }
   if (band === 'totals') {
-    const label = String(field.label || '')
-    return `${label}   ${value}`.trim()
+    const parts = previewTotals(field, sample)
+    if (!parts) return value || String(field.label || '')
+    return `${parts.label}   ${parts.value}`.trim()
   }
   if (!value.trim()) return String(field.label || fid)
   const label = String(field.label || '')

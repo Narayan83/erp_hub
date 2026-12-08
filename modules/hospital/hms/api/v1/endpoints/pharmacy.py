@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,19 @@ from modules.hospital.hms.schemas.pharmacy import (
 )
 from modules.hospital.hms.services.pharmacy import PharmacyService
 from modules.hospital.hms.services.pharmacy_bills import PharmacyBillService
+
+RegisterSort = Literal[
+    "bill_no",
+    "bill_date",
+    "party_name",
+    "invoice_no",
+    "item_count",
+    "gross_amount",
+    "discount_amount",
+    "net_amount",
+    "status",
+]
+
 router = APIRouter()
 
 
@@ -207,10 +221,21 @@ async def last_sale_bill_info(
 async def list_sale_bills(
     bill_kind: str = Query("sale", pattern="^(sale|return)$"),
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(10, ge=1, le=200),
     search: str | None = Query(None),
     from_date: date | None = Query(None),
     to_date: date | None = Query(None),
+    sort: RegisterSort = Query("bill_date"),
+    sort_dir: Literal["asc", "desc"] = Query("desc"),
+    f_bill_no: str | None = Query(None),
+    f_bill_date: str | None = Query(None),
+    f_party_name: str | None = Query(None),
+    f_invoice_no: str | None = Query(None),
+    f_item_count: str | None = Query(None),
+    f_gross_amount: str | None = Query(None),
+    f_discount_amount: str | None = Query(None),
+    f_net_amount: str | None = Query(None),
+    f_status: str | None = Query(None),
     _: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -221,6 +246,23 @@ async def list_sale_bills(
         search=search,
         from_date=from_date,
         to_date=to_date,
+        sort=sort,
+        sort_dir=sort_dir,
+        column_filters={
+            key: value
+            for key, value in {
+                "bill_no": f_bill_no,
+                "bill_date": f_bill_date,
+                "party_name": f_party_name,
+                "invoice_no": f_invoice_no,
+                "item_count": f_item_count,
+                "gross_amount": f_gross_amount,
+                "discount_amount": f_discount_amount,
+                "net_amount": f_net_amount,
+                "status": f_status,
+            }.items()
+            if value is not None
+        },
     )
 
 
@@ -302,10 +344,21 @@ async def last_purchase_bill_info(
 async def list_purchase_bills(
     bill_kind: str = Query("purchase", pattern="^(purchase|return)$"),
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(10, ge=1, le=200),
     search: str | None = Query(None),
     from_date: date | None = Query(None),
     to_date: date | None = Query(None),
+    sort: RegisterSort = Query("bill_date"),
+    sort_dir: Literal["asc", "desc"] = Query("desc"),
+    f_bill_no: str | None = Query(None),
+    f_bill_date: str | None = Query(None),
+    f_party_name: str | None = Query(None),
+    f_invoice_no: str | None = Query(None),
+    f_item_count: str | None = Query(None),
+    f_gross_amount: str | None = Query(None),
+    f_discount_amount: str | None = Query(None),
+    f_net_amount: str | None = Query(None),
+    f_status: str | None = Query(None),
     _: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -316,6 +369,23 @@ async def list_purchase_bills(
         search=search,
         from_date=from_date,
         to_date=to_date,
+        sort=sort,
+        sort_dir=sort_dir,
+        column_filters={
+            key: value
+            for key, value in {
+                "bill_no": f_bill_no,
+                "bill_date": f_bill_date,
+                "party_name": f_party_name,
+                "invoice_no": f_invoice_no,
+                "item_count": f_item_count,
+                "gross_amount": f_gross_amount,
+                "discount_amount": f_discount_amount,
+                "net_amount": f_net_amount,
+                "status": f_status,
+            }.items()
+            if value is not None
+        },
     )
 
 

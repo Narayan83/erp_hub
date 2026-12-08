@@ -288,6 +288,7 @@ imports:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -315,6 +316,7 @@ imports:
  &#8226;   <a href="#erp_core.schemas.auth">erp_core.schemas.auth</a>
  &#8226;   <a href="#erp_core.schemas.dashboard_shortcut">erp_core.schemas.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.schemas.masters">erp_core.schemas.masters</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
  &#8226;   <a href="#erp_core.schemas.print_configs">erp_core.schemas.print_configs</a>
  &#8226;   <a href="#erp_core.schemas.user_mgmt">erp_core.schemas.user_mgmt</a>
  &#8226;   <a href="#erp_core.security">erp_core.security</a>
@@ -323,6 +325,7 @@ imports:
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.designed_print">erp_core.services.designed_print</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.org_name">erp_core.services.org_name</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
@@ -23083,12 +23086,14 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
  &#8226;   <a href="#erp_core.api.endpoints.users">erp_core.api.endpoints.users</a>
  &#8226;   <a href="#modules.hospital.api.endpoints.hospital">modules.hospital.api.endpoints.hospital</a>
  &#8226;   <a href="#modules.hospital.hms.api.deps">modules.hospital.hms.api.deps</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -23104,6 +23109,7 @@ imports:
  &#8226;   <a href="#erp_core.api.endpoints.accounts">erp_core.api.endpoints.accounts</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -23116,6 +23122,7 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -23219,6 +23226,30 @@ imports:
  &#8226;   <a href="#erp_core.models.auth">erp_core.models.auth</a>
  &#8226;   <a href="#erp_core.schemas.dashboard_shortcut">erp_core.schemas.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
+ &#8226;   <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#erp_core.api.endpoints">erp_core.api.endpoints</a>
+ &#8226;   <a href="#erp_core.api.router">erp_core.api.router</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="erp_core.api.endpoints.menu_management"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/core/erp_core/api/endpoints/menu_management.py" type="text/plain"><tt>erp_core.api.endpoints.menu_management</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#erp_core.api.deps">erp_core.api.deps</a>
+ &#8226;   <a href="#erp_core.api.endpoints">erp_core.api.endpoints</a>
+ &#8226;   <a href="#erp_core.models.auth">erp_core.models.auth</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#fastapi">fastapi</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
 
@@ -23358,6 +23389,7 @@ imports:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -23489,6 +23521,7 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -23497,10 +23530,12 @@ imported by:
  &#8226;   <a href="#erp_core.services.auth">erp_core.services.auth</a>
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
  &#8226;   <a href="#modules.hospital.api.endpoints.hospital">modules.hospital.api.endpoints.hospital</a>
  &#8226;   <a href="#modules.hospital.hms.api.deps">modules.hospital.hms.api.deps</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#modules.hospital.hms.models.menu">modules.hospital.hms.models.menu</a>
  &#8226;   <a href="#modules.hospital.hms.models.notification_setup">modules.hospital.hms.models.notification_setup</a>
  &#8226;   <a href="#modules.hospital.hms.models.role">modules.hospital.hms.models.role</a>
@@ -23834,6 +23869,7 @@ imported by:
  &#8226;   <a href="#erp_core.services.auth">erp_core.services.auth</a>
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.org_name">erp_core.services.org_name</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
@@ -23921,6 +23957,7 @@ imported by:
     <a href="#erp_core.schemas.auth">erp_core.schemas.auth</a>
  &#8226;   <a href="#erp_core.schemas.dashboard_shortcut">erp_core.schemas.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.schemas.masters">erp_core.schemas.masters</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
  &#8226;   <a href="#erp_core.schemas.print_configs">erp_core.schemas.print_configs</a>
  &#8226;   <a href="#erp_core.schemas.user_mgmt">erp_core.schemas.user_mgmt</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
@@ -23985,6 +24022,28 @@ imported by:
     <a href="#erp_core.api.endpoints.accounts">erp_core.api.endpoints.accounts</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="erp_core.schemas.menu_management"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/core/erp_core/schemas/menu_management.py" type="text/plain"><tt>erp_core.schemas.menu_management</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#erp_core.schemas">erp_core.schemas</a>
+ &#8226;   <a href="#pydantic">pydantic</a>
+ &#8226;   <a href="#pydantic.BaseModel">pydantic.BaseModel</a>
+ &#8226;   <a href="#re">re</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -24081,6 +24140,7 @@ imported by:
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.designed_print">erp_core.services.designed_print</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.org_name">erp_core.services.org_name</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
@@ -24188,6 +24248,31 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.users">erp_core.api.endpoints.users</a>
  &#8226;   <a href="#erp_core.services.auth">erp_core.services.auth</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="erp_core.services.menu_management"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/core/erp_core/services/menu_management.py" type="text/plain"><tt>erp_core.services.menu_management</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#erp_core.models.auth">erp_core.models.auth</a>
+ &#8226;   <a href="#erp_core.product_config">erp_core.product_config</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
+ &#8226;   <a href="#erp_core.services">erp_core.services</a>
+ &#8226;   <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#re">re</a>
+ &#8226;   <a href="#sqlalchemy">sqlalchemy</a>
+ &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -24480,6 +24565,7 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -24488,6 +24574,7 @@ imported by:
  &#8226;   <a href="#erp_core.services.auth">erp_core.services.auth</a>
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.designed_print">erp_core.services.designed_print</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#fastapi._body_limit">fastapi._body_limit</a>
  &#8226;   <a href="#fastapi._compat">fastapi._compat</a>
@@ -32072,7 +32159,6 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.legacy_migrate">modules.hospital.hms.api.v1.endpoints.legacy_migrate</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.letter_templates">modules.hospital.hms.api.v1.endpoints.letter_templates</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.mdb_migrate">modules.hospital.hms.api.v1.endpoints.mdb_migrate</a>
- &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.notifications">modules.hospital.hms.api.v1.endpoints.notifications</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.opd_bills">modules.hospital.hms.api.v1.endpoints.opd_bills</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.pathology_bills">modules.hospital.hms.api.v1.endpoints.pathology_bills</a>
@@ -32875,12 +32961,12 @@ imported by:
   <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/api/v1/endpoints/menus.py" type="text/plain"><tt>modules.hospital.hms.api.v1.endpoints.menus</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
-    <a href="#fastapi">fastapi</a>
- &#8226;   <a href="#modules.hospital.hms.api.deps">modules.hospital.hms.api.deps</a>
+    <a href="#erp_core.api.deps">erp_core.api.deps</a>
+ &#8226;   <a href="#erp_core.models.auth">erp_core.models.auth</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
+ &#8226;   <a href="#fastapi">fastapi</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints">modules.hospital.hms.api.v1.endpoints</a>
- &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
- &#8226;   <a href="#modules.hospital.hms.schemas.menu">modules.hospital.hms.schemas.menu</a>
- &#8226;   <a href="#modules.hospital.hms.services.menu">modules.hospital.hms.services.menu</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
 
   </div>
@@ -33156,6 +33242,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.services.pharmacy">modules.hospital.hms.services.pharmacy</a>
  &#8226;   <a href="#modules.hospital.hms.services.pharmacy_bills">modules.hospital.hms.services.pharmacy_bills</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
+ &#8226;   <a href="#typing">typing</a>
 
   </div>
   <div class="import">
@@ -35055,7 +35142,6 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.legacy_migrate">modules.hospital.hms.api.v1.endpoints.legacy_migrate</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.letter_templates">modules.hospital.hms.api.v1.endpoints.letter_templates</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.mdb_migrate">modules.hospital.hms.api.v1.endpoints.mdb_migrate</a>
- &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.notifications">modules.hospital.hms.api.v1.endpoints.notifications</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.opd_bills">modules.hospital.hms.api.v1.endpoints.opd_bills</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.pathology_bills">modules.hospital.hms.api.v1.endpoints.pathology_bills</a>
@@ -37480,7 +37566,6 @@ imports:
   <div class="import">
 imported by:
     <a href="#modules.hospital.hms.api.v1.endpoints.auth">modules.hospital.hms.api.v1.endpoints.auth</a>
- &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.auth">modules.hospital.hms.schemas.auth</a>
  &#8226;   <a href="#modules.hospital.hms.services.menu">modules.hospital.hms.services.menu</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
@@ -39192,7 +39277,6 @@ imports:
   <div class="import">
 imported by:
     <a href="#modules.hospital.hms.api.v1.endpoints.auth">modules.hospital.hms.api.v1.endpoints.auth</a>
- &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.menus">modules.hospital.hms.api.v1.endpoints.menus</a>
  &#8226;   <a href="#modules.hospital.hms.services.auth">modules.hospital.hms.services.auth</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
@@ -49477,6 +49561,7 @@ imported by:
  &#8226;   <a href="#erp_core.schemas.auth">erp_core.schemas.auth</a>
  &#8226;   <a href="#erp_core.schemas.dashboard_shortcut">erp_core.schemas.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.schemas.masters">erp_core.schemas.masters</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
  &#8226;   <a href="#erp_core.schemas.print_configs">erp_core.schemas.print_configs</a>
  &#8226;   <a href="#erp_core.schemas.user_mgmt">erp_core.schemas.user_mgmt</a>
  &#8226;   <a href="#fastapi._compat.shared">fastapi._compat.shared</a>
@@ -49619,6 +49704,7 @@ imported by:
  &#8226;   <a href="#erp_core.schemas.auth">erp_core.schemas.auth</a>
  &#8226;   <a href="#erp_core.schemas.dashboard_shortcut">erp_core.schemas.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.schemas.masters">erp_core.schemas.masters</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
  &#8226;   <a href="#erp_core.schemas.print_configs">erp_core.schemas.print_configs</a>
  &#8226;   <a href="#erp_core.schemas.user_mgmt">erp_core.schemas.user_mgmt</a>
  &#8226;   <a href="#fastapi._compat.shared">fastapi._compat.shared</a>
@@ -57781,6 +57867,8 @@ imported by:
  &#8226;   <a href="#erp_core.printing.local">erp_core.printing.local</a>
  &#8226;   <a href="#erp_core.printing.page_layout">erp_core.printing.page_layout</a>
  &#8226;   <a href="#erp_core.printing.page_size_stamp">erp_core.printing.page_size_stamp</a>
+ &#8226;   <a href="#erp_core.schemas.menu_management">erp_core.schemas.menu_management</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#fastapi._compat.v2">fastapi._compat.v2</a>
  &#8226;   <a href="#fastapi.encoders">fastapi.encoders</a>
  &#8226;   <a href="#fastapi.param_functions">fastapi.param_functions</a>
@@ -66233,6 +66321,7 @@ imported by:
  &#8226;   <a href="#erp_core.services.auth">erp_core.services.auth</a>
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.org_name">erp_core.services.org_name</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
@@ -69811,6 +69900,7 @@ imported by:
  &#8226;   <a href="#erp_core.api.endpoints.auth">erp_core.api.endpoints.auth</a>
  &#8226;   <a href="#erp_core.api.endpoints.company">erp_core.api.endpoints.company</a>
  &#8226;   <a href="#erp_core.api.endpoints.dashboard_shortcuts">erp_core.api.endpoints.dashboard_shortcuts</a>
+ &#8226;   <a href="#erp_core.api.endpoints.menu_management">erp_core.api.endpoints.menu_management</a>
  &#8226;   <a href="#erp_core.api.endpoints.parties">erp_core.api.endpoints.parties</a>
  &#8226;   <a href="#erp_core.api.endpoints.print_configs">erp_core.api.endpoints.print_configs</a>
  &#8226;   <a href="#erp_core.api.endpoints.user_types">erp_core.api.endpoints.user_types</a>
@@ -69822,6 +69912,7 @@ imported by:
  &#8226;   <a href="#erp_core.services.dashboard_shortcut">erp_core.services.dashboard_shortcut</a>
  &#8226;   <a href="#erp_core.services.designed_print">erp_core.services.designed_print</a>
  &#8226;   <a href="#erp_core.services.menu">erp_core.services.menu</a>
+ &#8226;   <a href="#erp_core.services.menu_management">erp_core.services.menu_management</a>
  &#8226;   <a href="#erp_core.services.org_name">erp_core.services.org_name</a>
  &#8226;   <a href="#erp_core.services.print_configs">erp_core.services.print_configs</a>
  &#8226;   <a href="#erp_core.services.seed">erp_core.services.seed</a>
@@ -78433,6 +78524,7 @@ imported by:
  &#8226;   <a href="#jinja2.utils">jinja2.utils</a>
  &#8226;   <a href="#jinja2.visitor">jinja2.visitor</a>
  &#8226;   <a href="#markupsafe">markupsafe</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.pharmacy">modules.hospital.hms.api.v1.endpoints.pharmacy</a>
  &#8226;   <a href="#modules.hospital.hms.reports.bill_context">modules.hospital.hms.reports.bill_context</a>
  &#8226;   <a href="#modules.hospital.hms.reports.bill_excel">modules.hospital.hms.reports.bill_excel</a>
  &#8226;   <a href="#modules.hospital.hms.reports.cancellation_bill_report_context">modules.hospital.hms.reports.cancellation_bill_report_context</a>

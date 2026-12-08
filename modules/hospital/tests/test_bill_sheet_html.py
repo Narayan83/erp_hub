@@ -163,6 +163,36 @@ def test_inserted_line_and_border_are_printed_strokes():
     assert "<rect " not in html
 
 
+def test_totals_caption_and_amount_sit_at_opposite_ends():
+    layout = _layout(free=True)
+    layout["formats"]["A6"]["totals"] = [
+        {
+            "id": "gross_amount",
+            "visible": True,
+            "label": "Gross",
+            "align": "right",
+            "x_mm": 20,
+            "y_mm": 70,
+            "width_mm": 60,
+            "height_mm": 5,
+            "font_size_pt": 7,
+        }
+    ]
+    html = render_bill_html(
+        {
+            "hospital_name": "Vathsalya",
+            "gross_amount": "1,250.00",
+            "lines": [{"name": "Consultation charges"}],
+        },
+        layout,
+        "A6",
+    )
+    assert "justify-content:space-between" in html
+    assert ">Gross</span>" in html
+    assert ">1,250.00</span>" in html
+    assert "Gross  1,250.00" not in html
+
+
 def test_designed_menu_template_stamps_a6_portrait():
     layout = normalize_layout(
         "SSO_OPD_BILLING",

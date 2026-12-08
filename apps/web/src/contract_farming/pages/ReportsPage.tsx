@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import {
   ExpenseBreakdown,
   IncomeExpenseTrend,
@@ -7,6 +8,11 @@ import {
   PhaseComparison,
 } from '../components/FinancialCharts'
 import type { Charts, Ledger, Project, ReportLedger, ReportSummary, Transaction } from '../types'
+
+type ReportGridRow = {
+  id: string
+  cells: Record<string, ReactNode>
+}
 
 function money(v: number | string) {
   return Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
@@ -117,6 +123,88 @@ export function SummaryReportPage() {
     )
   }
 
+  const reportRows: ReportGridRow[] =
+    level === 'project'
+      ? rows.map((row, index) => ({
+          id: `${row.project_id || row.project_name || 'project'}-${index}`,
+          cells: {
+            name: (
+              <button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openProject(row)}>
+                {row.project_name}
+              </button>
+            ),
+            income: `₹ ${money(row.receipts)}`,
+            expense: `₹ ${money(row.payments)}`,
+            balance: profitOrLoss(row.balance),
+            count: row.txn_count,
+          },
+        }))
+      : level === 'phase'
+        ? rows.map((row, index) => ({
+            id: `${row.phase_id || row.phase_name || 'phase'}-${index}`,
+            cells: {
+              name: (
+                <button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openPhase(row)}>
+                  {row.phase_name}
+                </button>
+              ),
+              income: `₹ ${money(row.receipts)}`,
+              expense: `₹ ${money(row.payments)}`,
+              balance: profitOrLoss(row.balance),
+              count: row.txn_count,
+            },
+          }))
+        : level === 'ledger'
+          ? ledgerRows.map((row) => ({
+              id: row.ledger_id,
+              cells: {
+                name: (
+                  <button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openLedger(row)}>
+                    {row.ledger_code} — {row.ledger_name}
+                  </button>
+                ),
+                income: `₹ ${money(row.receipts)}`,
+                expense: `₹ ${money(row.payments)}`,
+                balance: profitOrLoss(row.balance),
+                count: row.txn_count,
+              },
+            }))
+          : transactions.map((transaction) => ({
+              id: transaction.id,
+              cells: {
+                name: transaction.txn_date,
+                voucher: transaction.reference || `Voucher ${transaction.id.slice(0, 8)}`,
+                type: <span className={`badge ${transaction.entry_type}`}>{transaction.entry_type}</span>,
+                work: [transaction.work_type_name, transaction.party_name].filter(Boolean).join(' / ') || '—',
+                income: transaction.entry_type === 'credit' ? `₹ ${money(transaction.amount)}` : '—',
+                expense: transaction.entry_type === 'debit' ? `₹ ${money(transaction.amount)}` : '—',
+                narration: transaction.narration || '—',
+              },
+            }))
+
+  const reportColumns: ErpGridColumn<ReportGridRow>[] =
+    level === 'voucher'
+      ? [
+          { key: 'name', label: 'Date', value: (row) => row.cells.name },
+          { key: 'voucher', label: 'Voucher', value: (row) => row.cells.voucher },
+          { key: 'type', label: 'Entry type', value: (row) => row.cells.type },
+          { key: 'work', label: 'Work type / Party', value: (row) => row.cells.work },
+          { key: 'income', label: 'Income', align: 'right', value: (row) => row.cells.income },
+          { key: 'expense', label: 'Expense', align: 'right', value: (row) => row.cells.expense },
+          { key: 'narration', label: 'Narration', value: (row) => row.cells.narration },
+        ]
+      : [
+          {
+            key: 'name',
+            label: level === 'project' ? 'Project' : level === 'phase' ? 'Phase' : 'Ledger',
+            value: (row) => row.cells.name,
+          },
+          { key: 'income', label: 'Income', align: 'right', value: (row) => row.cells.income },
+          { key: 'expense', label: 'Expense', align: 'right', value: (row) => row.cells.expense },
+          { key: 'balance', label: 'Profit / Loss', align: 'right', value: (row) => row.cells.balance },
+          { key: 'count', label: 'Vouchers', align: 'right', value: (row) => row.cells.count },
+        ]
+
   return (
     <div>
       <h1>Project income &amp; expense report</h1>
@@ -144,78 +232,13 @@ export function SummaryReportPage() {
         )}
       </nav>
       {loading && <p className="hint" role="status">Loading report…</p>}
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{level === 'project' ? 'Project' : level === 'phase' ? 'Phase' : level === 'ledger' ? 'Ledger' : 'Date'}</th>
-              {level === 'voucher' ? (
-                <>
-                  <th>Voucher</th>
-                  <th>Entry type</th>
-                  <th>Work type / Party</th>
-                  <th>Income</th>
-                  <th>Expense</th>
-                  <th>Narration</th>
-                </>
-              ) : (
-                <>
-                  <th>Income</th>
-                  <th>Expense</th>
-                  <th>Profit / Loss</th>
-                  <th>Vouchers</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {level === 'project' && rows.map((row) => (
-              <tr key={row.project_id}>
-                <td><button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openProject(row)}>{row.project_name}</button></td>
-                <td className="money">₹ {money(row.receipts)}</td>
-                <td className="money">₹ {money(row.payments)}</td>
-                <td className="money">{profitOrLoss(row.balance)}</td>
-                <td>{row.txn_count}</td>
-              </tr>
-            ))}
-            {level === 'phase' && rows.map((row) => (
-              <tr key={row.phase_id}>
-                <td><button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openPhase(row)}>{row.phase_name}</button></td>
-                <td className="money">₹ {money(row.receipts)}</td>
-                <td className="money">₹ {money(row.payments)}</td>
-                <td className="money">{profitOrLoss(row.balance)}</td>
-                <td>{row.txn_count}</td>
-              </tr>
-            ))}
-            {level === 'ledger' && ledgerRows.map((row) => (
-              <tr key={row.ledger_id}>
-                <td><button className="cf-report-drill" type="button" disabled={loading} onClick={() => void openLedger(row)}>{row.ledger_code} — {row.ledger_name}</button></td>
-                <td className="money">₹ {money(row.receipts)}</td>
-                <td className="money">₹ {money(row.payments)}</td>
-                <td className="money">{profitOrLoss(row.balance)}</td>
-                <td>{row.txn_count}</td>
-              </tr>
-            ))}
-            {level === 'voucher' && transactions.map((transaction) => (
-              <tr key={transaction.id}>
-                <td>{transaction.txn_date}</td>
-                <td>{transaction.reference || `Voucher ${transaction.id.slice(0, 8)}`}</td>
-                <td><span className={`badge ${transaction.entry_type}`}>{transaction.entry_type}</span></td>
-                <td>{[transaction.work_type_name, transaction.party_name].filter(Boolean).join(' / ') || '—'}</td>
-                <td className="money">{transaction.entry_type === 'credit' ? `₹ ${money(transaction.amount)}` : '—'}</td>
-                <td className="money">{transaction.entry_type === 'debit' ? `₹ ${money(transaction.amount)}` : '—'}</td>
-                <td>{transaction.narration || '—'}</td>
-              </tr>
-            ))}
-            {!loading && (
-              (level === 'project' && rows.length === 0) ||
-              (level === 'phase' && rows.length === 0) ||
-              (level === 'ledger' && ledgerRows.length === 0) ||
-              (level === 'voucher' && transactions.length === 0)
-            ) && <tr><td colSpan={level === 'voucher' ? 7 : 5}>No report entries found.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataGrid
+        storageKey={`contract-farming-report-${level}`}
+        columns={reportColumns}
+        rows={reportRows}
+        rowKey={(row) => row.id}
+        emptyMessage="No report entries found."
+      />
     </div>
   )
 }
@@ -261,6 +284,38 @@ export function LedgerReportPage() {
     }
   }
 
+  const gridRows = rows.map((row, index) => ({
+    id: `${row.txn_date}-${index}`,
+    txn_date: row.txn_date,
+    entry_type: row.entry_type,
+    amount: row.amount,
+    running_balance: row.running_balance,
+    narration: row.narration,
+  }))
+  const gridColumns: ErpGridColumn<(typeof gridRows)[number]>[] = [
+    { key: 'txn_date', label: 'Date', value: (row) => row.txn_date },
+    {
+      key: 'entry_type',
+      label: 'Type',
+      value: (row) => <span className={`badge ${row.entry_type}`}>{row.entry_type}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      value: (row) => `₹ ${money(row.amount)}`,
+      sortValue: (row) => row.amount,
+    },
+    {
+      key: 'running_balance',
+      label: 'Running',
+      align: 'right',
+      value: (row) => `₹ ${money(row.running_balance)}`,
+      sortValue: (row) => row.running_balance,
+    },
+    { key: 'narration', label: 'Narration', value: (row) => row.narration },
+  ]
+
   return (
     <div>
       <h1>Ledger report</h1>
@@ -293,32 +348,12 @@ export function LedgerReportPage() {
           Run
         </button>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Amount</th>
-              <th>Running</th>
-              <th>Narration</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <td>{r.txn_date}</td>
-                <td>
-                  <span className={`badge ${r.entry_type}`}>{r.entry_type}</span>
-                </td>
-                <td className="money">₹ {money(r.amount)}</td>
-                <td className="money">₹ {money(r.running_balance)}</td>
-                <td>{r.narration}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataGrid
+        storageKey={`contract-farming-ledger-report-${ledgerId}-${projectId}`}
+        columns={gridColumns}
+        rows={gridRows}
+        rowKey={(row) => row.id}
+      />
     </div>
   )
 }

@@ -298,6 +298,7 @@ export function ShareSummaryPage() {
   const [nameSearchKey, setNameSearchKey] = useState(0)
   const [sortKey, setSortKey] = useState<ColKey>('acno')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+  const [page, setPage] = useState(1)
   const [open, setOpen] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [header1, setHeader1] = useState(DEFAULT_HEADER_1)
@@ -408,6 +409,14 @@ export function ShareSummaryPage() {
       return cmp * dir || (a.acno - b.acno)
     })
   }, [data, filters, lang, selectedAcno, shareType, sortDir, sortKey])
+  const pageSize = 10
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+  useEffect(() => {
+    setPage(1)
+  }, [filters, shareType, selectedAcno, sortKey, sortDir, data])
 
   const orderedColumns = useMemo(
     () => columnOrder.map((key) => COLUMNS.find((col) => col.key === key)).filter((col): col is (typeof COLUMNS)[number] => !!col),
@@ -689,6 +698,20 @@ export function ShareSummaryPage() {
         Share summary as on {formatDate(data?.as_on ?? asOn)} · {rows.length} shown
         {data ? ` of ${data.total}` : ''} members
       </p>
+      <div className="actions no-print">
+        <span>
+          {rows.length
+            ? `${(safePage - 1) * pageSize + 1}–${Math.min(safePage * pageSize, rows.length)} of ${rows.length} records · ${pageSize} per page`
+            : 'No records'}
+        </span>
+        <button className="btn" type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
+          Previous
+        </button>
+        <span>Page {safePage} of {totalPages}</span>
+        <button className="btn" type="button" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)}>
+          Next
+        </button>
+      </div>
       <div className="table-wrap summary-wrap">
         <table className="summary-table">
           <thead>
@@ -786,7 +809,7 @@ export function ShareSummaryPage() {
                 <td className="muted">Select at least one column.</td>
               </tr>
             )}
-            {rows.map((r) => (
+            {pageRows.map((r) => (
               <tr key={`${r.acno}-${r.share_type_code}`}>
                 {visibleColumns.map((col) => {
                   if (col.key === 'acno') {

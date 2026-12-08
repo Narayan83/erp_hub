@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
 import type { CashbookLedgerStatement } from '../../generpTypes'
 
@@ -55,6 +54,21 @@ type TrialBalance = {
     closing_credit: string | number
   }>
   totals: Record<string, string | number>
+}
+
+type TrialBalanceGridRow = {
+  gridId: string
+  gridKind?: 'total'
+  ledger_id: string
+  ledger_code: string
+  ledger_name: string
+  group_name: string
+  opening_debit: string | number
+  opening_credit: string | number
+  period_debit: string | number
+  period_credit: string | number
+  closing_debit: string | number
+  closing_credit: string | number
 }
 
 type ProfitLoss = {
@@ -159,6 +173,43 @@ function AmountLink({
       {money(n)}
     </button>
   )
+}
+
+type AmountReportGridRow = {
+  gridId: string
+  gridKind?: 'total'
+  ledger_id: string | null
+  ledger_code: string
+  ledger_name: string
+  group_name: string
+  amount: string | number
+  is_pl_plug?: boolean
+}
+
+function amountReportColumns(
+  onOpen: (row: AmountReportGridRow) => void,
+  includeGroup = true,
+): ErpGridColumn<AmountReportGridRow>[] {
+  return [
+    {
+      key: 'ledger',
+      label: 'Ledger',
+      value: (row) => `${row.ledger_code}${row.ledger_name ? ` — ${row.ledger_name}` : ''}`,
+    },
+    ...(includeGroup ? [{ key: 'group', label: 'Group', value: (row: AmountReportGridRow) => row.group_name }] : []),
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      value: (row) =>
+        row.gridKind === 'total' ? (
+          money(row.amount)
+        ) : (
+          <AmountLink value={row.amount} disabled={!row.ledger_id || !!row.is_pl_plug} onClick={() => onOpen(row)} />
+        ),
+      sortValue: (row) => Number(row.amount || 0),
+    },
+  ]
 }
 
 function DrillPanel({
@@ -279,7 +330,28 @@ function DrillBody({
   drill: ReturnType<typeof useDrill>
 }) {
   const entries = drill.ledgerData?.entries || []
-  const pager = useClientPager(entries, drill.ledgerData?.ledger_id || '', TABLE_PAGE_SIZE)
+  const ledgerColumns: ErpGridColumn<(typeof entries)[number]>[] = [
+    { key: 'date', label: 'Date', value: (entry) => String(entry.voucher_date || '').slice(0, 10), sortValue: (entry) => String(entry.voucher_date || '') },
+    {
+      key: 'voucher',
+      label: 'Voucher',
+      value: (entry) => (
+        <button
+          type="button"
+          className="rmp-amount-link"
+          onClick={() => void drill.openVoucher(entry.voucher_id, entry.voucher_no)}
+        >
+          {entry.voucher_no}
+        </button>
+      ),
+      sortValue: (entry) => entry.voucher_no,
+    },
+    { key: 'party', label: 'Party', value: (entry) => entry.party_code || '' },
+    { key: 'narration', label: 'Narration', value: (entry) => entry.line_narration || entry.narration || '' },
+    { key: 'debit', label: 'Debit', align: 'right', value: (entry) => money(entry.debit_amount), sortValue: (entry) => Number(entry.debit_amount || 0) },
+    { key: 'credit', label: 'Credit', align: 'right', value: (entry) => money(entry.credit_amount), sortValue: (entry) => Number(entry.credit_amount || 0) },
+    { key: 'balance', label: 'Balance', align: 'right', value: (entry) => money(entry.running_balance), sortValue: (entry) => Number(entry.running_balance || 0) },
+  ]
   const top = drill.stack[drill.stack.length - 1]
   if (!top) return null
 
@@ -294,48 +366,12 @@ function DrillBody({
           {d.ledger_code} — {d.ledger_name} | Opening {money(d.opening_balance)} | Dr{' '}
           {money(d.total_debit)} | Cr {money(d.total_credit)} | Closing {money(d.closing_balance)}
         </p>
-        <ListPager
-          topRight
-          page={pager.page}
-          totalPages={pager.totalPages}
-          total={pager.total}
-          pageSize={pager.pageSize}
-          onPage={pager.setPage}
+        <ErpDataGrid
+          storageKey="generp-financial-drill-ledger"
+          columns={ledgerColumns}
+          rows={entries}
+          rowKey={(entry) => entry.id}
         />
-        <table className="table data-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Voucher</th>
-              <th>Party</th>
-              <th>Narration</th>
-              <th className="text-end">Debit</th>
-              <th className="text-end">Credit</th>
-              <th className="text-end">Balance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pager.pageRows.map((e) => (
-              <tr key={e.id}>
-                <td>{String(e.voucher_date || '').slice(0, 10)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="rmp-amount-link"
-                    onClick={() => void drill.openVoucher(e.voucher_id, e.voucher_no)}
-                  >
-                    {e.voucher_no}
-                  </button>
-                </td>
-                <td>{e.party_code || ''}</td>
-                <td>{e.line_narration || e.narration || ''}</td>
-                <td className="text-end">{money(e.debit_amount)}</td>
-                <td className="text-end">{money(e.credit_amount)}</td>
-                <td className="text-end">{money(e.running_balance)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     )
   }
@@ -349,28 +385,17 @@ function DrillBody({
           {v.party_code ? ` | ${v.party_code} ${v.party_name || ''}` : ''}
         </p>
         {v.narration && <p className="hint">{v.narration}</p>}
-        <table className="table data-table">
-          <thead>
-            <tr>
-              <th>Ledger</th>
-              <th>Narration</th>
-              <th className="text-end">Debit</th>
-              <th className="text-end">Credit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.lines.map((line) => (
-              <tr key={line.id}>
-                <td>
-                  {line.ledger_code} — {line.ledger_name}
-                </td>
-                <td>{line.narration || ''}</td>
-                <td className="text-end">{money(line.debit_amount)}</td>
-                <td className="text-end">{money(line.credit_amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ErpDataGrid
+          storageKey="generp-financial-drill-voucher"
+          columns={[
+            { key: 'ledger', label: 'Ledger', value: (line) => `${line.ledger_code} — ${line.ledger_name}` },
+            { key: 'narration', label: 'Narration', value: (line) => line.narration || '' },
+            { key: 'debit', label: 'Debit', align: 'right', value: (line) => money(line.debit_amount), sortValue: (line) => Number(line.debit_amount || 0) },
+            { key: 'credit', label: 'Credit', align: 'right', value: (line) => money(line.credit_amount), sortValue: (line) => Number(line.credit_amount || 0) },
+          ]}
+          rows={v.lines}
+          rowKey={(line) => line.id}
+        />
       </div>
     )
   }
@@ -385,11 +410,6 @@ export function TrialBalancePage() {
   const [data, setData] = useState<TrialBalance | null>(null)
   const [error, setError] = useState('')
   const drill = useDrill()
-  const pager = useClientPager(
-    data?.rows || [],
-    `${fromDate}|${toDate}|${data?.rows.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
 
   const refresh = async () => {
     setError('')
@@ -409,6 +429,71 @@ export function TrialBalancePage() {
     void refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const trialRows: TrialBalanceGridRow[] = [
+    ...(data?.rows || []).map((row) => ({ ...row, gridId: row.ledger_id })),
+    ...(data
+      ? [
+          {
+            gridId: 'total',
+            gridKind: 'total' as const,
+            ledger_id: '',
+            ledger_code: 'Total',
+            ledger_name: '',
+            group_name: '',
+            opening_debit: Number(data.totals.opening_debit || 0),
+            opening_credit: Number(data.totals.opening_credit || 0),
+            period_debit: Number(data.totals.period_debit || 0),
+            period_credit: Number(data.totals.period_credit || 0),
+            closing_debit: Number(data.totals.closing_debit || 0),
+            closing_credit: Number(data.totals.closing_credit || 0),
+          },
+        ]
+      : []),
+  ]
+  const amountColumn = (
+    key: keyof Pick<
+      TrialBalanceGridRow,
+      'opening_debit' | 'opening_credit' | 'period_debit' | 'period_credit' | 'closing_debit' | 'closing_credit'
+    >,
+    label: string,
+    opening = false,
+  ): ErpGridColumn<TrialBalanceGridRow> => ({
+    key,
+    label,
+    align: 'right',
+    value: (row) =>
+      row.gridKind === 'total' ? (
+        money(row[key])
+      ) : (
+        <AmountLink
+          value={row[key]}
+          onClick={() =>
+            void drill.openLedger(
+              row.ledger_id,
+              opening ? `${row.ledger_code} (opening)` : row.ledger_code,
+              fromDate,
+              toDate,
+            )
+          }
+        />
+      ),
+    sortValue: (row) => Number(row[key] || 0),
+  })
+  const trialColumns: ErpGridColumn<TrialBalanceGridRow>[] = [
+    {
+      key: 'ledger',
+      label: 'Ledger',
+      value: (row) => row.gridKind === 'total' ? 'Total' : `${row.ledger_code} — ${row.ledger_name}`,
+    },
+    { key: 'group', label: 'Group', value: (row) => row.group_name },
+    amountColumn('opening_debit', 'Op. Dr', true),
+    amountColumn('opening_credit', 'Op. Cr', true),
+    amountColumn('period_debit', 'Dr'),
+    amountColumn('period_credit', 'Cr'),
+    amountColumn('closing_debit', 'Cl. Dr'),
+    amountColumn('closing_credit', 'Cl. Cr'),
+  ]
 
   return (
     <div className="modify-page">
@@ -471,118 +556,13 @@ export function TrialBalancePage() {
       ) : (
         data && (
           <>
-            <div className="sb-table-wrap">
-              <ListPager
-                topRight
-                page={pager.page}
-                totalPages={pager.totalPages}
-                total={pager.total}
-                pageSize={pager.pageSize}
-                onPage={pager.setPage}
-              />
-              <table className="table data-table">
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th>Group</th>
-                    <th className="text-end">Op. Dr</th>
-                    <th className="text-end">Op. Cr</th>
-                    <th className="text-end">Dr</th>
-                    <th className="text-end">Cr</th>
-                    <th className="text-end">Cl. Dr</th>
-                    <th className="text-end">Cl. Cr</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pager.pageRows.map((r) => (
-                    <tr key={r.ledger_id}>
-                      <td>
-                        {r.ledger_code} — {r.ledger_name}
-                      </td>
-                      <td>{r.group_name}</td>
-                      <td>
-                        <AmountLink
-                          value={r.opening_debit}
-                          onClick={() =>
-                            void drill.openLedger(
-                              r.ledger_id,
-                              `${r.ledger_code} (opening)`,
-                              fromDate,
-                              toDate,
-                            )
-                          }
-                        />
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.opening_credit}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.period_debit}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.period_credit}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.closing_debit}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.closing_credit}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={2} style={{ fontWeight: 700 }}>
-                      Total
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.opening_debit)}
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.opening_credit)}
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.period_debit)}
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.period_credit)}
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.closing_debit)}
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.totals.closing_credit)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+            <ErpDataGrid
+              storageKey="generp-trial-balance-report"
+              columns={trialColumns}
+              rows={trialRows}
+              rowKey={(row) => row.gridId}
+              rowKind={(row) => row.gridKind}
+            />
           </>
         )
       )}
@@ -597,16 +577,6 @@ export function ProfitAndLossPage() {
   const [data, setData] = useState<ProfitLoss | null>(null)
   const [error, setError] = useState('')
   const drill = useDrill()
-  const incomePager = useClientPager(
-    data?.income || [],
-    `${fromDate}|${toDate}|${data?.income.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
-  const expensePager = useClientPager(
-    data?.expense || [],
-    `${fromDate}|${toDate}|${data?.expense.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
 
   const refresh = async () => {
     setError('')
@@ -627,6 +597,39 @@ export function ProfitAndLossPage() {
     void refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const incomeRows: AmountReportGridRow[] = [
+    ...(data?.income || []).map((row) => ({ ...row, gridId: row.ledger_id, group_name: '' })),
+    ...(data
+      ? [{
+          gridId: 'income-total',
+          gridKind: 'total' as const,
+          ledger_id: null,
+          ledger_code: 'Total Income',
+          ledger_name: '',
+          group_name: '',
+          amount: data.total_income,
+        }]
+      : []),
+  ]
+  const expenseRows: AmountReportGridRow[] = [
+    ...(data?.expense || []).map((row) => ({ ...row, gridId: row.ledger_id, group_name: '' })),
+    ...(data
+      ? [{
+          gridId: 'expense-total',
+          gridKind: 'total' as const,
+          ledger_id: null,
+          ledger_code: 'Total Expense',
+          ledger_name: '',
+          group_name: '',
+          amount: data.total_expense,
+        }]
+      : []),
+  ]
+  const profitColumns = amountReportColumns(
+    (row) => void drill.openLedger(row.ledger_id || '', row.ledger_code, fromDate, toDate),
+    false,
+  )
 
   return (
     <div className="modify-page">
@@ -688,89 +691,23 @@ export function ProfitAndLossPage() {
           <div className="fin-two-col">
             <div className="settings-box">
               <div className="settings-box-title">Income</div>
-              <ListPager
-                compact
-                topRight
-                page={incomePager.page}
-                totalPages={incomePager.totalPages}
-                total={incomePager.total}
-                pageSize={incomePager.pageSize}
-                onPage={incomePager.setPage}
+              <ErpDataGrid
+                storageKey="generp-profit-loss-income"
+                columns={profitColumns}
+                rows={incomeRows}
+                rowKey={(row) => row.gridId}
+                rowKind={(row) => row.gridKind}
               />
-              <table className="table data-table">
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th className="text-end">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {incomePager.pageRows.map((r) => (
-                    <tr key={r.ledger_id}>
-                      <td>
-                        {r.ledger_code} — {r.ledger_name}
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.amount}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td style={{ fontWeight: 700 }}>Total Income</td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.total_income)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
             <div className="settings-box">
               <div className="settings-box-title">Expense</div>
-              <ListPager
-                compact
-                topRight
-                page={expensePager.page}
-                totalPages={expensePager.totalPages}
-                total={expensePager.total}
-                pageSize={expensePager.pageSize}
-                onPage={expensePager.setPage}
+              <ErpDataGrid
+                storageKey="generp-profit-loss-expense"
+                columns={profitColumns}
+                rows={expenseRows}
+                rowKey={(row) => row.gridId}
+                rowKind={(row) => row.gridKind}
               />
-              <table className="table data-table">
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th className="text-end">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {expensePager.pageRows.map((r) => (
-                    <tr key={r.ledger_id}>
-                      <td>
-                        {r.ledger_code} — {r.ledger_name}
-                      </td>
-                      <td>
-                        <AmountLink
-                          value={r.amount}
-                          onClick={() =>
-                            void drill.openLedger(r.ledger_id, r.ledger_code, fromDate, toDate)
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td style={{ fontWeight: 700 }}>Total Expense</td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.total_expense)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
             <p className="hint" style={{ fontWeight: 700, gridColumn: '1 / -1' }}>
               {Number(data.net) >= 0
@@ -790,16 +727,6 @@ export function BalanceSheetPage() {
   const [data, setData] = useState<BalanceSheet | null>(null)
   const [error, setError] = useState('')
   const drill = useDrill()
-  const assetPager = useClientPager(
-    data?.assets || [],
-    `${asOf}|${data?.assets.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
-  const liabPager = useClientPager(
-    data?.liabilities || [],
-    `${asOf}|${data?.liabilities.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
 
   const refresh = async () => {
     setError('')
@@ -821,6 +748,38 @@ export function BalanceSheetPage() {
     const from = data?.fy_from || fyStartISO(asOf)
     void drill.openLedger(ledgerId, code, from, asOf)
   }
+
+  const assetRows: AmountReportGridRow[] = [
+    ...(data?.assets || []).map((row, index) => ({ ...row, gridId: `asset-${index}`, group_name: row.group_name || '' })),
+    ...(data
+      ? [{
+          gridId: 'assets-total',
+          gridKind: 'total' as const,
+          ledger_id: null,
+          ledger_code: 'Total Assets',
+          ledger_name: '',
+          group_name: '',
+          amount: data.total_assets,
+        }]
+      : []),
+  ]
+  const liabilityRows: AmountReportGridRow[] = [
+    ...(data?.liabilities || []).map((row, index) => ({ ...row, gridId: `liability-${index}`, group_name: row.group_name || '' })),
+    ...(data
+      ? [{
+          gridId: 'liabilities-total',
+          gridKind: 'total' as const,
+          ledger_id: null,
+          ledger_code: 'Total Liabilities',
+          ledger_name: '',
+          group_name: '',
+          amount: data.total_liabilities,
+        }]
+      : []),
+  ]
+  const balanceColumns = amountReportColumns((row) =>
+    openRow(row.ledger_id, row.ledger_code, row.is_pl_plug),
+  )
 
   return (
     <div className="modify-page">
@@ -883,95 +842,23 @@ export function BalanceSheetPage() {
           <div className="fin-two-col">
             <div className="settings-box">
               <div className="settings-box-title">Assets</div>
-              <ListPager
-                compact
-                topRight
-                page={assetPager.page}
-                totalPages={assetPager.totalPages}
-                total={assetPager.total}
-                pageSize={assetPager.pageSize}
-                onPage={assetPager.setPage}
+              <ErpDataGrid
+                storageKey="generp-balance-sheet-assets"
+                columns={balanceColumns}
+                rows={assetRows}
+                rowKey={(row) => row.gridId}
+                rowKind={(row) => row.gridKind}
               />
-              <table className="table data-table">
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th>Group</th>
-                    <th className="text-end">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assetPager.pageRows.map((r, i) => (
-                    <tr key={`${r.ledger_code}-${i}`}>
-                      <td>
-                        {r.ledger_code} — {r.ledger_name}
-                      </td>
-                      <td>{r.group_name}</td>
-                      <td>
-                        <AmountLink
-                          value={r.amount}
-                          disabled={!!r.is_pl_plug || !r.ledger_id}
-                          onClick={() => openRow(r.ledger_id, r.ledger_code, r.is_pl_plug)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td colSpan={2} style={{ fontWeight: 700 }}>
-                      Total Assets
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.total_assets)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
             <div className="settings-box">
               <div className="settings-box-title">Liabilities &amp; Equity</div>
-              <ListPager
-                compact
-                topRight
-                page={liabPager.page}
-                totalPages={liabPager.totalPages}
-                total={liabPager.total}
-                pageSize={liabPager.pageSize}
-                onPage={liabPager.setPage}
+              <ErpDataGrid
+                storageKey="generp-balance-sheet-liabilities"
+                columns={balanceColumns}
+                rows={liabilityRows}
+                rowKey={(row) => row.gridId}
+                rowKind={(row) => row.gridKind}
               />
-              <table className="table data-table">
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th>Group</th>
-                    <th className="text-end">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {liabPager.pageRows.map((r, i) => (
-                    <tr key={`${r.ledger_code}-${i}`}>
-                      <td>
-                        {r.ledger_code} — {r.ledger_name}
-                      </td>
-                      <td>{r.group_name}</td>
-                      <td>
-                        <AmountLink
-                          value={r.amount}
-                          disabled={!!r.is_pl_plug || !r.ledger_id}
-                          onClick={() => openRow(r.ledger_id, r.ledger_code, r.is_pl_plug)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td colSpan={2} style={{ fontWeight: 700 }}>
-                      Total Liabilities
-                    </td>
-                    <td className="text-end" style={{ fontWeight: 700 }}>
-                      {money(data.total_liabilities)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
           </div>
         )
@@ -988,11 +875,6 @@ export function ReceiptPaymentReportPage() {
   const [data, setData] = useState<ReceiptPayment | null>(null)
   const [error, setError] = useState('')
   const drill = useDrill()
-  const rpPager = useClientPager(
-    data?.entries || [],
-    `${fromDate}|${toDate}|${entryType}|${data?.entries.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
 
   const refresh = async () => {
     setError('')
@@ -1014,6 +896,40 @@ export function ReceiptPaymentReportPage() {
     void refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const receiptColumns: ErpGridColumn<ReceiptPayment['entries'][number]>[] = [
+    { key: 'date', label: 'Date', value: (entry) => String(entry.voucher_date || '').slice(0, 10), sortValue: (entry) => entry.voucher_date },
+    {
+      key: 'voucher',
+      label: 'Voucher',
+      value: (entry) => (
+        <button
+          type="button"
+          className="rmp-amount-link"
+          onClick={() => void drill.openVoucher(entry.voucher_id, entry.voucher_no)}
+        >
+          {entry.voucher_no}
+        </button>
+      ),
+      sortValue: (entry) => entry.voucher_no,
+    },
+    { key: 'entry_type', label: 'Type', value: (entry) => entry.entry_type },
+    { key: 'ledger_code', label: 'Cash/Bank', value: (entry) => entry.ledger_code },
+    { key: 'party_code', label: 'Party', value: (entry) => entry.party_code || '' },
+    { key: 'narration', label: 'Narration', value: (entry) => entry.narration || '' },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      value: (entry) => (
+        <AmountLink
+          value={entry.amount}
+          onClick={() => void drill.openLedger(entry.ledger_id, entry.ledger_code, fromDate, toDate)}
+        />
+      ),
+      sortValue: (entry) => Number(entry.amount || 0),
+    },
+  ]
 
   return (
     <div className="modify-page">
@@ -1081,62 +997,13 @@ export function ReceiptPaymentReportPage() {
               Receipts {money(data.total_receipt)} | Payments {money(data.total_payment)} | Net{' '}
               {money(data.net)}
             </p>
-            <ListPager
-              topRight
-              page={rpPager.page}
-              totalPages={rpPager.totalPages}
-              total={rpPager.total}
-              pageSize={rpPager.pageSize}
-              onPage={rpPager.setPage}
+            <ErpDataGrid
+              storageKey="generp-receipt-payment-report"
+              columns={receiptColumns}
+              rows={data.entries}
+              rowKey={(entry) => entry.id}
+              emptyMessage="No entries"
             />
-            <table className="table data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Voucher</th>
-                  <th>Type</th>
-                  <th>Cash/Bank</th>
-                  <th>Party</th>
-                  <th>Narration</th>
-                  <th className="text-end">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.entries.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="text-muted">
-                      No entries
-                    </td>
-                  </tr>
-                )}
-                {rpPager.pageRows.map((e) => (
-                  <tr key={e.id}>
-                    <td>{String(e.voucher_date).slice(0, 10)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="rmp-amount-link"
-                        onClick={() => void drill.openVoucher(e.voucher_id, e.voucher_no)}
-                      >
-                        {e.voucher_no}
-                      </button>
-                    </td>
-                    <td>{e.entry_type}</td>
-                    <td>{e.ledger_code}</td>
-                    <td>{e.party_code || ''}</td>
-                    <td>{e.narration || ''}</td>
-                    <td>
-                      <AmountLink
-                        value={e.amount}
-                        onClick={() =>
-                          void drill.openLedger(e.ledger_id, e.ledger_code, fromDate, toDate)
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </>
         )
       )}

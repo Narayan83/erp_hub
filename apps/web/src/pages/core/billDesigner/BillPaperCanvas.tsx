@@ -40,6 +40,7 @@ import {
   normalizePrintY,
   num,
   previewText,
+  previewTotals,
   r1,
   reorderColumnsByX,
   sampleFromFields,
@@ -865,6 +866,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
         const bold = f.font_bold !== undefined ? !!f.font_bold : defaultBold(f)
         const underline = f.font_underline !== undefined ? !!f.font_underline : defaultUnderline(f)
         const align = f.align || (band === 'header' ? 'center' : 'left')
+        const totals = band === 'totals' ? previewTotals(f, sample) : null
         out.push(
           <div
             key={`${band}:${fid}`}
@@ -884,7 +886,14 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
             }}
           >
             {fid === 'signature' && f.print_box !== false && <i className="bd-sigline" />}
-            <span>{previewText(f, band, sample)}</span>
+            {totals ? (
+              <span className="bd-split">
+                <span className="bd-split-label">{totals.label}</span>
+                <span className="bd-split-value">{totals.value}</span>
+              </span>
+            ) : (
+              <span>{previewText(f, band, sample)}</span>
+            )}
             {isSel && <b className="bd-resize" />}
           </div>,
         )

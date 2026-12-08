@@ -28,7 +28,7 @@ import { PharmacyItemPage } from './pages/hospital/PharmacyItemPage'
 import { PatientServiceMasterPage } from './pages/hospital/PatientServiceMasterPage'
 import { HospitalProfilePage } from './pages/hospital/HospitalProfilePage'
 import { DatabaseMigrationPage } from './pages/hospital/DatabaseMigrationPage'
-import { MenuCreationPage } from './pages/hospital/MenuCreationPage'
+import { MenuManagementPage } from './pages/core/MenuManagementPage'
 import { PaymentModeMasterPage } from './pages/hospital/masters/PaymentModeMasterPage'
 import { PatientIdFormatPage } from './pages/hospital/masters/PatientIdFormatPage'
 import { Form3CReportPage } from './pages/hospital/reports/Form3CReportPage'
@@ -110,7 +110,7 @@ const PAGES: Record<string, () => ReactNode> = {
   doctor_master: () => <DoctorMasterPage />,
   department_master: () => <DepartmentMasterPage />,
   patient_service_creation: () => <PatientServiceMasterPage />,
-  menu_creation: () => <MenuCreationPage />,
+  menu_creation: () => <MenuManagementPage />,
   ward_master: () => <CodeNameMasterPage title="Ward Master" listPath="/hospital/wards" />,
   hospital_sections: () => (
     <CodeNameMasterPage title="Hospital Sections" listPath="/hospital/hospital-sections" />
@@ -290,10 +290,14 @@ const CORE_CODES = new Set([
   'balance_sheet',
   'payment_mode_creation',
   'user_addition_modification',
+  'menu_creation',
+  'dashboard_shortcut_setup',
 ])
 
 export function renderMenuPage(code: string, product = '') {
   const menuCode = code.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (menuCode === 'menu_creation') return <MenuManagementPage />
+  if (menuCode === 'dashboard_shortcut_setup') return <DashboardShortcutPage />
   if (menuCode === 'print_template_designer') return <BillTemplateDesignerPage />
   if (product === 'generp') return renderGenerpMenuPage(code)
   if (product === 'kramcop') {

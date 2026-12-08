@@ -1,23 +1,18 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap");
-
 .cf-root {
-  --cf-ink: #1a2e1a;
-  --cf-brand: #2f6b3a;
-  --cf-brand-2: #4a8f55;
-  --cf-accent: #c4a35a;
-  --cf-paper: #f3f6f1;
-  --cf-surface: #ffffff;
-  --cf-border: #d5e0d4;
-  --cf-muted: #5a6b5a;
-  --cf-danger: #b42318;
+  --cf-ink: var(--erp-ink);
+  --cf-brand: var(--erp-accent);
+  --cf-brand-2: var(--erp-accent-hover);
+  --cf-accent: var(--erp-muted);
+  --cf-paper: var(--erp-bg);
+  --cf-surface: var(--erp-panel);
+  --cf-border: var(--erp-line);
+  --cf-muted: var(--erp-muted);
+  --cf-danger: var(--erp-danger);
   --cf-credit: #1a7a3c;
   --cf-debit: #b54708;
-  font-family: "Source Serif 4", "Libre Baskerville", Georgia, serif;
+  font-family: var(--erp-font-family);
   color: var(--cf-ink);
-  background:
-    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(74, 143, 85, 0.12), transparent),
-    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(196, 163, 90, 0.1), transparent),
-    var(--cf-paper);
+  background: var(--cf-paper);
   min-height: 100%;
   padding: 8px 4px 40px;
 }
@@ -33,7 +28,7 @@
 .cf-root .hint {
   margin: 0 0 16px;
   color: var(--cf-muted);
-  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.92rem;
 }
 
@@ -44,7 +39,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   margin-bottom: 12px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .ok {
@@ -54,7 +49,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   margin-bottom: 12px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .panel {
@@ -113,7 +108,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--cf-muted);
@@ -124,13 +119,14 @@
 .cf-root .input,
 .cf-root select,
 .cf-root textarea {
-  font-family: "DM Sans", sans-serif;
-  font-size: 0.92rem;
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-control-font-size, 13px);
   font-weight: 400;
   color: var(--cf-ink);
-  border: 1px solid var(--cf-border);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border: 1px solid var(--erp-control-border, var(--cf-border));
+  border-radius: var(--erp-radius, 4px);
+  min-height: var(--erp-control-height, 32px);
+  padding: var(--erp-control-padding, 4px 8px);
   background: #fbfcfb;
 }
 
@@ -140,7 +136,7 @@
 }
 
 .cf-root .btn {
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.88rem;
   font-weight: 600;
   border-radius: 8px;
@@ -172,31 +168,30 @@
 
 .cf-root .table-wrap {
   overflow: auto;
-  border: 1px solid var(--cf-border);
-  border-radius: 12px;
+  resize: vertical;
+  border: 1px solid var(--erp-grid-border, var(--cf-border));
+  border-radius: var(--erp-radius, 4px);
   background: #fff;
 }
 
 .cf-root table {
   width: 100%;
   border-collapse: collapse;
-  font-family: "DM Sans", sans-serif;
-  font-size: 0.88rem;
+  font-family: var(--erp-font-family);
+  font-size: var(--erp-grid-font-size, 12px);
 }
 
 .cf-root th,
 .cf-root td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--cf-border);
+  padding: var(--erp-grid-cell-padding, 3px 6px);
+  border-bottom: 1px solid var(--erp-grid-cell-border, var(--cf-border));
   text-align: left;
   vertical-align: top;
 }
 
 .cf-root th {
-  background: #eaf1e8;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  background: var(--erp-grid-header, #e8eef6);
+  font-size: var(--erp-grid-font-size, 12px);
   color: var(--cf-muted);
 }
 
@@ -221,7 +216,7 @@
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .badge.credit {
@@ -235,7 +230,7 @@
 }
 
 .cf-root .balance-chip {
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   background: #eef6ee;
   border: 1px solid var(--cf-border);
   border-radius: 8px;
@@ -262,7 +257,7 @@
 }
 
 .cf-root .stat .label {
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.75rem;
   color: var(--cf-muted);
   text-transform: uppercase;
@@ -298,7 +293,7 @@
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.8rem;
 }
 
@@ -323,7 +318,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 8px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.88rem;
 }
 
@@ -346,7 +341,7 @@
   gap: 8px;
   align-items: center;
   margin-bottom: 12px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-report-breadcrumb .btn {
@@ -396,7 +391,7 @@
   border-radius: 14px;
   background: linear-gradient(145deg, #fff, #f8faf7);
   box-shadow: 0 5px 16px rgba(26, 46, 26, 0.045);
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-chart-stat > span {
@@ -408,7 +403,7 @@
 }
 
 .cf-root .cf-chart-stat strong {
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: var(--erp-font-family);
   font-size: clamp(1.35rem, 2.4vw, 1.9rem);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -456,7 +451,7 @@
 .cf-root .cf-chart-title h2 {
   margin: 0;
   color: var(--cf-ink);
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: var(--erp-font-family);
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -464,7 +459,7 @@
 .cf-root .cf-chart-title p {
   margin: 4px 0 0;
   color: var(--cf-muted);
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.8rem;
 }
 
@@ -474,7 +469,7 @@
   margin: 0;
   place-items: center;
   color: var(--cf-muted);
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.88rem;
   text-align: center;
 }
@@ -484,7 +479,7 @@
   flex-wrap: wrap;
   gap: 14px;
   margin-bottom: 10px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
   font-size: 0.78rem;
 }
 
@@ -512,7 +507,7 @@
   width: 100%;
   height: auto;
   overflow: visible;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-chart-gridline {
@@ -558,7 +553,7 @@
   display: flex;
   flex-direction: column;
   gap: 15px;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-phase-bar-group {
@@ -622,7 +617,7 @@
   display: block;
   width: 100%;
   height: auto;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-donut-track {
@@ -651,7 +646,7 @@
   overflow: auto;
   padding: 0;
   list-style: none;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--erp-font-family);
 }
 
 .cf-root .cf-donut-legend li {

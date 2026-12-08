@@ -8,6 +8,7 @@ export function BillPreviewFrame({
   heightMm,
   maxScale = 1,
   fitMode = 'width',
+  zoomFactor = 1,
 }: {
   html: string
   widthMm: number
@@ -16,6 +17,8 @@ export function BillPreviewFrame({
   maxScale?: number
   /** `contain` also shrinks to the available height so the whole page stays on screen. */
   fitMode?: 'width' | 'contain'
+  /** Multiplier applied to the automatically fitted preview scale. */
+  zoomFactor?: number
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
@@ -37,7 +40,8 @@ export function BillPreviewFrame({
     const pagePxH = Math.max(1, pageH * PX_PER_MM)
     const sx = availW / pagePxW
     const sy = availH > 40 ? availH / pagePxH : sx
-    const next = Math.min(maxScale, Math.max(0.15, fitMode === 'contain' ? Math.min(sx, sy) : sx))
+    const fitScale = Math.min(maxScale, Math.max(0.15, fitMode === 'contain' ? Math.min(sx, sy) : sx))
+    const next = Math.min(maxScale, Math.max(0.15, fitScale * zoomFactor))
     setScale((prev) => (Math.abs(prev - next) > 0.008 ? next : prev))
     if (!frame) return
     const doc = frame.contentDocument
@@ -45,7 +49,7 @@ export function BillPreviewFrame({
     const px = Math.max(doc.documentElement?.scrollHeight || 0, doc.body?.scrollHeight || 0)
     if (px < 1) return
     setOverflows(px > pagePxH + 8)
-  }, [maxScale, pageW, pageH, fitMode])
+  }, [maxScale, pageW, pageH, fitMode, zoomFactor])
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current

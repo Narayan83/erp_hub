@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../../../api/client'
+import { ErpDataGrid } from '../../../components/ErpDataGrid'
 import '../billing/hms-master.css'
 import { fetchReportHtml, openHtmlPreview, todayIso } from './reportFetch'
 
@@ -43,6 +44,21 @@ export function ModificationBillReportPage() {
 
   const rows = report?.rows || report?.items || []
   const cols = rows[0] ? Object.keys(rows[0]) : []
+  const columnKey = cols.join('|')
+  const columns = useMemo(
+    () =>
+      cols.map((key) => ({
+        key,
+        label: key.replaceAll('_', ' '),
+        value: (row: Record<string, unknown>) => String(row[key] ?? ''),
+        sortValue: (row: Record<string, unknown>) => {
+          const value = row[key]
+          return typeof value === 'number' ? value : String(value ?? '')
+        },
+        filterValue: (row: Record<string, unknown>) => String(row[key] ?? ''),
+      })),
+    [columnKey],
+  )
 
   return (
     <div className="hms-page">
@@ -60,28 +76,17 @@ export function ModificationBillReportPage() {
           Print
         </button>
       </div>
-      {report && (
-        <div className="hms-table-wrap">
-          <table className="hms-table">
-            <thead>
-              <tr>
-                {cols.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  {cols.map((c) => (
-                    <td key={c}>{String(r[c] ?? '')}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {report &&
+        (rows.length ? (
+          <ErpDataGrid
+            storageKey="hospital-modification-bill-report"
+            columns={columns}
+            rows={rows}
+            rowKey={(_, index) => String(index)}
+          />
+        ) : (
+          <p className="hint">No records</p>
+        ))}
     </div>
   )
 }

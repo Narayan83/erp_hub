@@ -4,12 +4,12 @@
   --hms-soft: #b8c4d4;
   --hms-blue: #1e40af;
   --hms-muted: #64748b;
-  --hms-field-h: 28px;
+  --hms-field-h: var(--erp-control-height, 32px);
   margin: -0.25rem -0.35rem;
   padding: 8px 10px 12px;
   background: #f1f5f9;
   min-height: calc(100vh - 1rem);
-  font-size: 12px;
+  font-size: var(--erp-font-size, 13px);
   color: #0f172a;
 }
 .hms-pathology-page > h1 {
@@ -214,10 +214,10 @@
 .hms-page input.hms-field,
 .hms-page textarea.hms-field {
   height: var(--hms-field-h);
-  border: 1px solid var(--hms-line);
-  border-radius: 2px;
-  padding: 2px 8px;
-  font-size: 12px;
+  border: 1px solid var(--erp-control-border, var(--hms-line));
+  border-radius: var(--erp-radius, 4px);
+  padding: var(--erp-control-padding, 4px 8px);
+  font-size: var(--erp-control-font-size, 13px);
   background: #fff;
   width: 100%;
 }
@@ -232,10 +232,10 @@
 .hms-btn {
   height: var(--hms-field-h);
   border: 1px solid var(--hms-line);
-  border-radius: 2px;
+  border-radius: var(--erp-radius, 4px);
   background: #fff;
   padding: 2px 12px;
-  font-size: 12px;
+  font-size: var(--erp-control-font-size, 13px);
 }
 .hms-btn-primary {
   background: #2563eb;
@@ -276,20 +276,21 @@
   border: 1px solid var(--hms-line);
   background: #fff;
   overflow: auto;
-  max-height: 360px;
+  resize: vertical;
+  max-height: 440px;
 }
 .hms-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--erp-grid-font-size, 12px);
 }
 .hms-table th,
 .hms-table td {
-  border: 1px solid var(--hms-soft);
-  padding: 3px 6px;
+  border: 1px solid var(--erp-grid-cell-border, var(--hms-soft));
+  padding: var(--erp-grid-cell-padding, 3px 6px);
 }
 .hms-table th {
-  background: #e8eef6;
+  background: var(--erp-grid-header, #e8eef6);
   position: sticky;
   top: 0;
 }

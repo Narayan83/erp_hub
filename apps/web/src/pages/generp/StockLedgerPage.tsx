@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { Typeahead } from '../../components/generp/Typeahead'
 import { downloadExcel } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt, todayISO } from '../../lib/generp/saleBillMath'
 import type { Product, StockLedgerRow } from '../../generpTypes'
 
@@ -66,7 +65,26 @@ export function StockLedgerPage() {
     }
   }
 
-  const pager = useClientPager(rows, product?.id || rows.length, TABLE_PAGE_SIZE)
+  const columns: ErpGridColumn<StockLedgerRow>[] = [
+    { key: 'movement_date', label: 'Date', value: (row) => row.movement_date },
+    { key: 'movement_type', label: 'Type', value: (row) => row.movement_type },
+    { key: 'ref_no', label: 'Ref', value: (row) => row.ref_no || '—' },
+    { key: 'narration', label: 'Narration', value: (row) => row.narration || '—' },
+    {
+      key: 'qty_delta',
+      label: 'Qty Δ',
+      align: 'right',
+      value: (row) => fmt(Number(row.qty_delta), 3),
+      sortValue: (row) => Number(row.qty_delta || 0),
+    },
+    {
+      key: 'running_balance',
+      label: 'Balance',
+      align: 'right',
+      value: (row) => row.running_balance != null ? fmt(Number(row.running_balance), 3) : '—',
+      sortValue: (row) => Number(row.running_balance || 0),
+    },
+  ]
 
   return (
     <div className="settings-page">
@@ -147,40 +165,12 @@ export function StockLedgerPage() {
             {productText}
             {rows.length ? ` · Closing: ${fmt(Number(rows[rows.length - 1].running_balance || 0), 3)}` : ''}
           </h3>
-          <ListPager
-            topRight
-            page={pager.page}
-            totalPages={pager.totalPages}
-            total={pager.total}
-            pageSize={pager.pageSize}
-            onPage={pager.setPage}
+          <ErpDataGrid
+            storageKey={`generp-stock-ledger-${product?.id || 'product'}`}
+            columns={columns}
+            rows={rows}
+            rowKey={(row) => row.id}
           />
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Ref</th>
-                <th>Narration</th>
-                <th style={{ textAlign: 'right' }}>Qty Δ</th>
-                <th style={{ textAlign: 'right' }}>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pager.pageRows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.movement_date}</td>
-                  <td>{r.movement_type}</td>
-                  <td>{r.ref_no || '—'}</td>
-                  <td>{r.narration || '—'}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(Number(r.qty_delta), 3)}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    {r.running_balance != null ? fmt(Number(r.running_balance), 3) : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </div>

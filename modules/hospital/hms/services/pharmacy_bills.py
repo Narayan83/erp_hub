@@ -353,10 +353,13 @@ class PharmacyBillService:
         *,
         bill_kind: str = "sale",
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 10,
         search: str | None = None,
         from_date: date | None = None,
         to_date: date | None = None,
+        column_filters: dict[str, str] | None = None,
+        sort: str = "bill_date",
+        sort_dir: str = "desc",
     ) -> PaginatedResponse[PharmacyBillRegisterRow]:
         kind = (bill_kind or "sale").strip().lower()
         if kind not in {"sale", "return"}:
@@ -368,6 +371,9 @@ class PharmacyBillService:
             search=search,
             from_date=from_date,
             to_date=to_date,
+            column_filters=column_filters,
+            sort=sort,
+            sort_dir=sort_dir,
         )
         items = [
             PharmacyBillRegisterRow(
@@ -398,10 +404,13 @@ class PharmacyBillService:
         *,
         bill_kind: str = "purchase",
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 10,
         search: str | None = None,
         from_date: date | None = None,
         to_date: date | None = None,
+        column_filters: dict[str, str] | None = None,
+        sort: str = "bill_date",
+        sort_dir: str = "desc",
     ) -> PaginatedResponse[PharmacyBillRegisterRow]:
         kind = (bill_kind or "purchase").strip().lower()
         if kind not in {"purchase", "return"}:
@@ -413,6 +422,9 @@ class PharmacyBillService:
             search=search,
             from_date=from_date,
             to_date=to_date,
+            column_filters=column_filters,
+            sort=sort,
+            sort_dir=sort_dir,
         )
         items = [
             PharmacyBillRegisterRow(

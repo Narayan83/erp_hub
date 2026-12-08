@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../../api/client'
+import {
+  ErpDataGrid,
+  type ErpGridColumn,
+  type ErpGridQuery,
+} from '../../../components/ErpDataGrid'
 import '../billing/hms-master.css'
 import { errMsg, fmtMoney, todayIso } from '../shared/hmsShared'
 
@@ -126,9 +131,17 @@ type Detail = {
   }>
 }
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 10
+type GridRow = Row & { __summary?: boolean }
 
 type Props = { reportKind: RegisterKind }
+
+function initialGridQuery(): ErpGridQuery {
+  return {
+    filters: Object.fromEntries(BILL_COLS.map((column) => [column.key, ''])),
+    sort: { key: 'bill_date', direction: 'desc' },
+  }
+}
 
 /**
  * Pharmacy registers and reports.
@@ -143,17 +156,21 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
+  const [query, setQuery] = useState<ErpGridQuery>(initialGridQuery)
+  const queryRef = useRef(query)
+  const skipNextPageLoadRef = useRef(false)
   const [rows, setRows] = useState<Row[]>([])
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function load(p = page) {
+  async function load(p = page, nextQuery = queryRef.current) {
     setBusy(true)
     setError(null)
     setDetail(null)
     try {
       if (cfg.bills) {
+        const sort = nextQuery.sort ?? { key: 'bill_date', direction: 'desc' as const }
         const data = await api.get<{ items: Row[]; total?: number }>(cfg.path, {
           ...cfg.bills.params,
           page: p,
@@ -161,6 +178,11 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
           search: search.trim() || undefined,
           from_date: from || undefined,
           to_date: to || undefined,
+          sort: sort.key,
+          sort_dir: sort.direction,
+          ...Object.fromEntries(
+            Object.entries(nextQuery.filters).map(([key, value]) => [`f_${key}`, value || undefined]),
+          ),
         })
         setRows(data.items || [])
         setTotal(data.total ?? (data.items || []).length)
@@ -179,9 +201,12 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
 
   useEffect(() => {
     setPage(1)
+    const nextQuery = initialGridQuery()
+    queryRef.current = nextQuery
+    setQuery(nextQuery)
     setRows([])
     setDetail(null)
-    void load(1)
+    void load(1, nextQuery)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportKind])
 
@@ -202,7 +227,48 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
     }))
   }, [rows, cfg])
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const gridColumns = useMemo<ErpGridColumn<GridRow>[]>(
+    () =>
+      cfg.columns.map((column, index) => ({
+        key: column.key,
+        label: column.label,
+        align: column.right ? 'right' : 'left',
+        value: (row) => {
+          if (row.__summary) {
+            if (index === 0) return cfg.bills ? 'Page total' : 'Total'
+            return column.money
+              ? fmtMoney(sums.find((sum) => sum.key === column.key)?.value)
+              : ''
+          }
+          if (cfg.bills && column.key === 'bill_no') {
+            return (
+              <button
+                type="button"
+                className="btn btn-link p-0"
+                onClick={() => void openDetail(row)}
+              >
+                {String(row[column.key] ?? '')}
+              </button>
+            )
+          }
+          return column.money ? fmtMoney(row[column.key]) : String(row[column.key] ?? '')
+        },
+        sortValue: (row) => {
+          const value = row[column.key]
+          const numeric = Number(value)
+          return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(numeric)
+            ? numeric
+            : String(value ?? '')
+        },
+        filterValue: (row) => String(row[column.key] ?? ''),
+      })),
+    [cfg.columns, sums],
+  )
+  const gridRows = useMemo<GridRow[]>(() => {
+    if (!rows.length) return rows
+    if (!sums.length) return rows
+    return [...rows, { __summary: true }]
+  }, [rows, sums])
 
   return (
     <div className="hms-page">
@@ -214,7 +280,7 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
         onSubmit={(e) => {
           e.preventDefault()
           setPage(1)
-          void load(1)
+          void load(1, queryRef.current)
         }}
       >
         {cfg.dated && (
@@ -235,55 +301,45 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
         <span style={{ color: '#64748b' }}>{total} row(s)</span>
       </form>
 
-      <div className="hms-table-wrap" style={{ maxHeight: 460 }}>
-        <table className="hms-table">
-          <thead>
-            <tr>
-              {cfg.columns.map((c) => (
-                <th key={c.key} style={c.right ? { textAlign: 'right' } : undefined}>{c.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={String(r.id ?? `${r.bill_no ?? r.item_code}-${i}`)} onClick={() => void openDetail(r)}>
-                {cfg.columns.map((c) => (
-                  <td key={c.key} style={c.right ? { textAlign: 'right' } : undefined}>
-                    {c.money ? fmtMoney(r[c.key]) : String(r[c.key] ?? '')}
-                  </td>
-                ))}
-              </tr>
-            ))}
-            {!rows.length && (
-              <tr style={{ cursor: 'default' }}>
-                <td colSpan={cfg.columns.length} style={{ color: '#64748b' }}>No records</td>
-              </tr>
-            )}
-          </tbody>
-          {sums.length > 0 && rows.length > 0 && (
-            <tfoot>
-              <tr style={{ fontWeight: 700, background: '#e8eef6' }}>
-                {cfg.columns.map((c, idx) => (
-                  <td key={c.key} style={c.right ? { textAlign: 'right' } : undefined}>
-                    {idx === 0 ? 'Page total' : c.money ? fmtMoney(sums.find((s) => s.key === c.key)?.value) : ''}
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
-
-      {cfg.bills && (
-        <div className="hms-actions">
-          <button className="hms-btn" type="button" disabled={page <= 1 || busy} onClick={() => { setPage(page - 1); void load(page - 1) }}>
-            ‹ Prev
-          </button>
-          <span style={{ alignSelf: 'center' }}>Page {page} / {pages}</span>
-          <button className="hms-btn" type="button" disabled={page >= pages || busy} onClick={() => { setPage(page + 1); void load(page + 1) }}>
-            Next ›
-          </button>
-        </div>
+      {cfg.bills ? (
+        <ErpDataGrid
+          storageKey={`hospital-pharmacy-${reportKind}`}
+          columns={gridColumns}
+          rows={gridRows}
+          rowKey={(row, index) => (row.__summary ? 'summary' : String(row.id ?? row.bill_no ?? row.item_code ?? index))}
+          rowKind={(row) => (row.__summary ? 'total' : undefined)}
+          emptyMessage="No records"
+          remote={{
+            page,
+            pageSize: PAGE_SIZE,
+            total,
+            query,
+            onPageChange: (nextPage) => {
+              setPage(nextPage)
+              if (skipNextPageLoadRef.current) {
+                skipNextPageLoadRef.current = false
+                return
+              }
+              void load(nextPage, queryRef.current)
+            },
+            onQueryChange: (nextQuery) => {
+              queryRef.current = nextQuery
+              setQuery(nextQuery)
+              setPage(1)
+              skipNextPageLoadRef.current = true
+              void load(1, nextQuery)
+            },
+          }}
+        />
+      ) : (
+        <ErpDataGrid
+          storageKey={`hospital-pharmacy-${reportKind}`}
+          columns={gridColumns}
+          rows={gridRows}
+          rowKey={(row, index) => (row.__summary ? 'summary' : String(row.id ?? row.bill_no ?? row.item_code ?? index))}
+          rowKind={(row) => (row.__summary ? 'total' : undefined)}
+          emptyMessage="No records"
+        />
       )}
 
       {detail && (

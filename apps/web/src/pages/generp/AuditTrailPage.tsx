@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { ListPager } from '../../components/generp/ListPager'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
+import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
 import { downloadExcel, type SpreadsheetFormat } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { todayISO } from '../../lib/generp/saleBillMath'
 
 type AuditRow = {
@@ -86,8 +86,6 @@ export function AuditTrailPage() {
     void load()
   }, [load])
 
-  const pager = useClientPager(rows, `${dateFrom}|${dateTo}|${menuCode}|${userId}|${action}`, TABLE_PAGE_SIZE)
-
   const canRestore = (r: AuditRow) => {
     if (r.action !== 'DELETE') return false
     const details = r.details || {}
@@ -125,6 +123,53 @@ export function AuditTrailPage() {
       ]),
     }, format)
   }
+
+  const columns: ErpGridColumn<AuditRow>[] = [
+    { key: 'occurred_at', label: 'When', value: (row) => fmtWhen(row.occurred_at), sortValue: (row) => row.occurred_at },
+    { key: 'user', label: 'User', value: (row) => row.user_name || row.user_email || '—' },
+    { key: 'menu', label: 'Menu', value: (row) => row.menu_label || row.menu_code || '—' },
+    { key: 'action', label: 'Action', value: (row) => row.action },
+    { key: 'ref', label: 'Ref', value: (row) => row.ref_no || '—' },
+    { key: 'summary', label: 'Summary', value: (row) => row.summary || '—' },
+    {
+      key: 'details',
+      label: 'Details',
+      value: (row) =>
+        row.details ? (
+          <details>
+            <summary>JSON</summary>
+            <pre
+              style={{
+                margin: '6px 0 0',
+                maxWidth: 420,
+                maxHeight: 220,
+                overflow: 'auto',
+                whiteSpace: 'pre-wrap',
+                fontSize: 12,
+              }}
+            >
+              {JSON.stringify(row.details, null, 2)}
+            </pre>
+          </details>
+        ) : '—',
+      filterValue: (row) => row.details ? JSON.stringify(row.details) : '',
+    },
+    {
+      key: 'restore',
+      label: 'Restore',
+      value: (row) =>
+        canRestore(row) ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={restoring === row.id}
+            onClick={() => void restore(row)}
+          >
+            {restoring === row.id ? 'Restoring…' : 'Restore'}
+          </button>
+        ) : null,
+    },
+  ]
 
   return (
     <div className="settings-page">
@@ -185,83 +230,14 @@ export function AuditTrailPage() {
         </button>
       </div>
 
-      <ListPager
-        topRight
-        page={pager.page}
-        totalPages={pager.totalPages}
-        total={rows.length}
-        pageSize={TABLE_PAGE_SIZE}
-        onPage={pager.setPage}
-        onExport={exportRows}
+      <ExportFormatButtons onExport={exportRows} />
+      <ErpDataGrid
+        storageKey="generp-audit-trail"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        emptyMessage={busy ? 'Loading…' : 'No activity in this filter.'}
       />
-
-      <div className="table-wrap">
-        <table className="table data-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>User</th>
-              <th>Menu</th>
-              <th>Action</th>
-              <th>Ref</th>
-              <th>Summary</th>
-              <th>Details</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {pager.pageRows.length === 0 ? (
-              <tr>
-                <td colSpan={8}>{busy ? 'Loading…' : 'No activity in this filter.'}</td>
-              </tr>
-            ) : (
-              pager.pageRows.map((r) => (
-                <tr key={r.id}>
-                  <td>{fmtWhen(r.occurred_at)}</td>
-                  <td>{r.user_name || r.user_email || '—'}</td>
-                  <td>{r.menu_label || r.menu_code || '—'}</td>
-                  <td>{r.action}</td>
-                  <td>{r.ref_no || '—'}</td>
-                  <td>{r.summary || '—'}</td>
-                  <td>
-                    {r.details ? (
-                      <details>
-                        <summary>JSON</summary>
-                        <pre
-                          style={{
-                            margin: '6px 0 0',
-                            maxWidth: 420,
-                            maxHeight: 220,
-                            overflow: 'auto',
-                            whiteSpace: 'pre-wrap',
-                            fontSize: 12,
-                          }}
-                        >
-                          {JSON.stringify(r.details, null, 2)}
-                        </pre>
-                      </details>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>
-                    {canRestore(r) ? (
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={restoring === r.id}
-                        onClick={() => void restore(r)}
-                      >
-                        {restoring === r.id ? 'Restoring…' : 'Restore'}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
     </div>
   )
 }

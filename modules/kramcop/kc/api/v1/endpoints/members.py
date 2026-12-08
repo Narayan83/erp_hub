@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.kramcop.kc.core.database import get_db
@@ -72,22 +72,62 @@ async def list_members(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     category: str = "",
+    f_acno: str = "",
+    f_name_en: str = "",
+    f_name_kn: str = "",
+    f_village: str = "",
+    f_mobile: str = "",
+    sort_by: str = "acno",
+    sort_dir: str = "asc",
     session: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
     stmt = select(Member)
     count_stmt = select(func.count(Member.id))
+    filters = []
     if q.strip():
-        filt = search_filter(q)
-        stmt = stmt.where(filt)
-        count_stmt = count_stmt.where(filt)
+        filters.append(search_filter(q))
     if category.strip():
-        stmt = stmt.where(Member.category == category.strip())
-        count_stmt = count_stmt.where(Member.category == category.strip())
+        filters.append(Member.category == category.strip())
+    if f_acno.strip():
+        filters.append(cast(Member.acno, String).ilike(f"%{f_acno.strip()}%"))
+    if f_name_en.strip():
+        filters.append(
+            func.concat_ws(
+                " ", Member.first_en, Member.second_en, Member.third_en
+            ).ilike(f"%{f_name_en.strip()}%")
+        )
+    if f_name_kn.strip():
+        filters.append(
+            func.concat_ws(
+                " ", Member.first_kn, Member.second_kn, Member.third_kn
+            ).ilike(f"%{f_name_kn.strip()}%")
+        )
+    if f_village.strip():
+        pattern = f"%{f_village.strip()}%"
+        filters.append(Member.village_en.ilike(pattern) | Member.village_kn.ilike(pattern))
+    if f_mobile.strip():
+        filters.append(Member.mobile.ilike(f"%{f_mobile.strip()}%"))
+    if filters:
+        stmt = stmt.where(*filters)
+        count_stmt = count_stmt.where(*filters)
+
+    sort_columns = {
+        "acno": Member.acno,
+        "name_en": func.concat_ws(" ", Member.first_en, Member.second_en, Member.third_en),
+        "name_kn": func.concat_ws(" ", Member.first_kn, Member.second_kn, Member.third_kn),
+        "village": func.coalesce(func.nullif(Member.village_kn, ""), Member.village_en),
+        "mobile": Member.mobile,
+    }
+    sort_column = sort_columns.get(sort_by, Member.acno)
+    order_column = sort_column.desc() if sort_dir.lower() == "desc" else sort_column.asc()
+    ordering = [order_column]
+    if sort_by != "acno":
+        ordering.append(Member.acno.asc())
     total = int((await session.execute(count_stmt)).scalar() or 0)
     rows = (
         await session.execute(
-            stmt.order_by(Member.acno).offset((page - 1) * page_size).limit(page_size)
+            stmt.order_by(*ordering).offset((page - 1) * page_size).limit(page_size)
         )
     ).scalars().all()
     shares = await current_shares_by_acno(session, [m.acno for m in rows])

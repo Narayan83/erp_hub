@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { ExportFormatButtons } from '../../components/generp/ExportFormatButtons'
-import { ListPager } from '../../components/generp/ListPager'
 import { Typeahead } from '../../components/generp/Typeahead'
+import { ErpDataGrid, type ErpGridColumn } from '../../components/ErpDataGrid'
 import { downloadExcel } from '../../lib/generp/exportExcel'
-import { TABLE_PAGE_SIZE, useClientPager } from '../../lib/generp/paginate'
 import { fmt } from '../../lib/generp/saleBillMath'
 import type { Party, PartyLedgerDetails, PartyScheduleRow } from '../../generpTypes'
 
@@ -23,7 +22,6 @@ export function PartySchedulePage({ kind }: { kind: Kind }) {
   const [rows, setRows] = useState<PartyScheduleRow[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const pager = useClientPager(rows, `${rows.length}-${rows[0]?.ledger_id || ''}`, TABLE_PAGE_SIZE)
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -46,6 +44,15 @@ export function PartySchedulePage({ kind }: { kind: Kind }) {
 
   const total = rows.reduce((s, r) => s + Number(r.balance || 0), 0)
   const balLabel = kind === 'creditor' ? 'Balance (Cr)' : 'Balance (Dr)'
+  const columns = useMemo<ErpGridColumn<PartyScheduleRow>[]>(
+    () => [
+      { key: 'name', label: 'Name', value: (row) => row.name, sortValue: (row) => row.name },
+      { key: 'debit', label: 'Debit', align: 'right', value: (row) => money(row.debit), sortValue: (row) => Number(row.debit || 0) },
+      { key: 'credit', label: 'Credit', align: 'right', value: (row) => money(row.credit), sortValue: (row) => Number(row.credit || 0) },
+      { key: 'balance', label: balLabel, align: 'right', value: (row) => money(row.balance), sortValue: (row) => Number(row.balance || 0) },
+    ],
+    [balLabel],
+  )
 
   return (
     <div className="modify-page">
@@ -76,41 +83,13 @@ export function PartySchedulePage({ kind }: { kind: Kind }) {
           Total outstanding: {money(total)} · {rows.length} {noun.toLowerCase()}(s)
         </span>
       </div>
-      <ListPager
-        topRight
-        page={pager.page}
-        totalPages={pager.totalPages}
-        total={pager.total}
-        pageSize={pager.pageSize}
-        onPage={pager.setPage}
+      <ErpDataGrid
+        storageKey={`generp-${kind}-schedule`}
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.ledger_id}
+        emptyMessage={busy ? 'Loading…' : `No outstanding ${noun.toLowerCase()}s.`}
       />
-      <table className="table data-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th className="text-end">Debit</th>
-            <th className="text-end">Credit</th>
-            <th className="text-end">{balLabel}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {pager.pageRows.length === 0 && (
-            <tr>
-              <td colSpan={4} className="text-muted">
-                {busy ? 'Loading…' : `No outstanding ${noun.toLowerCase()}s.`}
-              </td>
-            </tr>
-          )}
-          {pager.pageRows.map((r) => (
-            <tr key={r.ledger_id}>
-              <td>{r.name}</td>
-              <td className="text-end">{money(r.debit)}</td>
-              <td className="text-end">{money(r.credit)}</td>
-              <td className="text-end">{money(r.balance)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   )
 }
@@ -124,11 +103,6 @@ export function PartyDetailsReportPage({ kind }: { kind: Kind }) {
   const [data, setData] = useState<PartyLedgerDetails | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const pager = useClientPager(
-    data?.rows || [],
-    `${data?.ledger_id || ''}-${data?.rows?.length || 0}`,
-    TABLE_PAGE_SIZE,
-  )
 
   useEffect(() => {
     void (async () => {
@@ -163,6 +137,18 @@ export function PartyDetailsReportPage({ kind }: { kind: Kind }) {
   const closing = Number(data?.closing_balance || 0)
   const closingLabel =
     closing < -0.005 ? `${money(Math.abs(closing))} Cr` : closing > 0.005 ? `${money(closing)} Dr` : money(0)
+  const columns = useMemo<ErpGridColumn<PartyLedgerDetails['rows'][number]>[]>(
+    () => [
+      { key: 'entry_date', label: 'Date', value: (row) => String(row.entry_date || '').slice(0, 10), sortValue: (row) => String(row.entry_date || '') },
+      { key: 'voucher_type', label: 'Type', value: (row) => row.voucher_type, sortValue: (row) => row.voucher_type },
+      { key: 'voucher_no', label: 'No', value: (row) => row.voucher_no, sortValue: (row) => row.voucher_no },
+      { key: 'narration', label: 'Narration', value: (row) => row.narration || '', sortValue: (row) => row.narration || '' },
+      { key: 'debit', label: 'Debit', align: 'right', value: (row) => money(row.debit), sortValue: (row) => Number(row.debit || 0) },
+      { key: 'credit', label: 'Credit', align: 'right', value: (row) => money(row.credit), sortValue: (row) => Number(row.credit || 0) },
+      { key: 'balance', label: 'Balance', align: 'right', value: (row) => money(row.balance), sortValue: (row) => Number(row.balance || 0) },
+    ],
+    [],
+  )
 
   return (
     <div className="modify-page">
@@ -222,47 +208,13 @@ export function PartyDetailsReportPage({ kind }: { kind: Kind }) {
           <p className="hint">
             {data.ledger_name} · Opening {money(data.opening_balance)} · Closing {closingLabel}
           </p>
-          <ListPager
-            topRight
-            page={pager.page}
-            totalPages={pager.totalPages}
-            total={pager.total}
-            pageSize={pager.pageSize}
-            onPage={pager.setPage}
+          <ErpDataGrid
+            storageKey={`generp-${kind}-details-${data.ledger_id}`}
+            columns={columns}
+            rows={data.rows || []}
+            rowKey={(row, index) => `${row.voucher_no}-${row.entry_date}-${index}`}
+            emptyMessage="No entries"
           />
-          <table className="table data-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>No</th>
-                <th>Narration</th>
-                <th className="text-end">Debit</th>
-                <th className="text-end">Credit</th>
-                <th className="text-end">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pager.pageRows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="text-muted">
-                    No entries
-                  </td>
-                </tr>
-              )}
-              {pager.pageRows.map((r, i) => (
-                <tr key={`${r.voucher_no}-${r.entry_date}-${i}`}>
-                  <td>{String(r.entry_date || '').slice(0, 10)}</td>
-                  <td>{r.voucher_type}</td>
-                  <td>{r.voucher_no}</td>
-                  <td>{r.narration || ''}</td>
-                  <td className="text-end">{money(r.debit)}</td>
-                  <td className="text-end">{money(r.credit)}</td>
-                  <td className="text-end">{money(r.balance)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </>
       )}
     </div>

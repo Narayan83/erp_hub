@@ -35,6 +35,7 @@ MENU_DEFINITIONS = [
     ("discount_master", "Discount Master", "masters", 17, None, None, None),
     ("lot_master", "Lot Master", "masters", 19, None, None, None),
     ("dashboard_shortcuts", "Menu Shortcuts", "masters", 18, None, None, None),
+    ("menu_creation", "Menu Management", "masters", 20, None, None, None),
 
     # --- Stock ---
     ("branch_master", "Branch Master", "stock", 1, None, None, None),
