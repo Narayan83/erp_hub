@@ -8,6 +8,7 @@ from modules.hospital.hms.models.billing_type import BillingType
 from modules.hospital.hms.models.cashbook import CashbookVoucher, CashbookVoucherLine
 from modules.hospital.hms.models.dashboard_shortcut import DashboardShortcut
 from modules.hospital.hms.models.department import Department
+from modules.hospital.hms.models.district import District
 from modules.hospital.hms.models.doctor import Doctor
 from modules.hospital.hms.models.hospital_profile import HospitalProfile
 from modules.hospital.hms.models.hospital_section import HospitalSection
@@ -34,6 +35,7 @@ from modules.hospital.hms.models.pathology_unit import PathologyUnit
 from modules.hospital.hms.models.patient import Patient
 from modules.hospital.hms.models.patient_document import PatientDocument, PatientDocumentView
 from modules.hospital.hms.models.patient_no_format import PatientNoFormat
+from modules.hospital.hms.models.patient_registration import PatientRegistration
 from modules.hospital.hms.models.patient_service_master import PatientServiceMaster
 from modules.hospital.hms.models.payment_mode import PaymentMode
 from modules.hospital.hms.models.pharmacy import (
@@ -54,6 +56,7 @@ from modules.hospital.hms.models.role_menu_permission import RoleMenuPermission
 from modules.hospital.hms.models.service_group import ServiceGroup
 from modules.hospital.hms.models.service_note import ServiceNote
 from modules.hospital.hms.models.service_sub_category import ServiceSubCategory
+from modules.hospital.hms.models.taluk import Taluk
 from modules.hospital.hms.models.short_bill import ShortBill, ShortBillType
 from modules.hospital.hms.models.single_service_opd import (
     SingleServiceOpdBill,
@@ -77,6 +80,7 @@ __all__ = [
     "CashbookVoucherLine",
     "DashboardShortcut",
     "Department",
+    "District",
     "Doctor",
     "HospitalProfile",
     "HospitalSection",
@@ -108,6 +112,7 @@ __all__ = [
     "PatientDocument",
     "PatientDocumentView",
     "PatientNoFormat",
+    "PatientRegistration",
     "PatientServiceMaster",
     "PaymentMode",
     "PharmacyCodeMaster",
@@ -126,6 +131,7 @@ __all__ = [
     "ServiceGroup",
     "ServiceNote",
     "ServiceSubCategory",
+    "Taluk",
     "ShortBill",
     "ShortBillType",
     "SingleServiceOpdBill",

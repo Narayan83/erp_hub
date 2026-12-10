@@ -89,6 +89,8 @@ export interface CustomPage {
   name: string
   width_mm: number
   height_mm: number
+  /** template: this bill owns the page. copy: started from that page, then edited alone. */
+  role?: 'template' | 'copy'
 }
 
 export interface Layout {
@@ -108,6 +110,8 @@ export interface SharedPage {
   orientation?: string
   format?: BandFields | null
   page?: PageMeta | null
+  /** Bill that owns this page. Copies do not replace it. */
+  source_code?: string
 }
 
 export interface CatalogDocument {

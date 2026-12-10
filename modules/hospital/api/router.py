@@ -14,6 +14,7 @@ from modules.hospital.hms.api.v1.endpoints import (
     dashboard,
     dashboard_shortcuts,
     departments,
+    districts,
     doctors,
     hospital_profile,
     hospital_sections,
@@ -34,6 +35,7 @@ from modules.hospital.hms.api.v1.endpoints import (
     patient_no_formats,
     patient_service_masters,
     patients,
+    patient_registrations,
     payment_modes,
     pharmacy,
     prefixes,
@@ -47,6 +49,7 @@ from modules.hospital.hms.api.v1.endpoints import (
     user_roles,
     user_types,
     users,
+    taluks,
     wards,
 )
 
@@ -69,6 +72,9 @@ hospital_api.include_router(
 )
 hospital_api.include_router(patients.router, prefix="/patients", tags=["hospital-patients"])
 hospital_api.include_router(
+    patient_registrations.router, prefix="/registrations", tags=["hospital-registrations"]
+)
+hospital_api.include_router(
     patient_documents.router, prefix="/patient-documents", tags=["hospital-patient-documents"]
 )
 hospital_api.include_router(
@@ -81,6 +87,8 @@ hospital_api.include_router(
     tags=["hospital-patient-services"],
 )
 hospital_api.include_router(departments.router, prefix="/departments", tags=["hospital-departments"])
+hospital_api.include_router(districts.router, prefix="/districts", tags=["hospital-districts"])
+hospital_api.include_router(taluks.router, prefix="/taluks", tags=["hospital-taluks"])
 hospital_api.include_router(
     hospital_sections.router, prefix="/hospital-sections", tags=["hospital-sections"]
 )

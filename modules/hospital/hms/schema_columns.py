@@ -185,5 +185,27 @@ END $$;
 """
 
 
+_GUARDIAN_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'patients'
+    ) THEN
+      EXECUTE format('ALTER TABLE %I.patients ADD COLUMN IF NOT EXISTS accompanied_by VARCHAR(150)', sch);
+      EXECUTE format('ALTER TABLE %I.patients ADD COLUMN IF NOT EXISTS accompanied_aadhar VARCHAR(20)', sch);
+      EXECUTE format('ALTER TABLE %I.patients ADD COLUMN IF NOT EXISTS accompanied_contact VARCHAR(20)', sch);
+      EXECUTE format('ALTER TABLE %I.patients ADD COLUMN IF NOT EXISTS accompanied_relation VARCHAR(80)', sch);
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
 async def ensure_hospital_columns(conn: AsyncConnection) -> None:
     await conn.execute(text(_SQL))
+    await conn.execute(text(_GUARDIAN_SQL))

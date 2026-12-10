@@ -421,9 +421,22 @@
   gap: 6px;
   align-items: center;
 }
+.hms-identity-name select.hms-field {
+  width: 76px;
+  flex: none;
+}
+.hms-identity-name input.hms-field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
 .hms-identity .hms-identity-name select.hms-field {
   width: 76px;
   flex: none;
+}
+.hms-identity .hms-identity-name select.hms-field.hms-age-unit,
+select.hms-field.hms-age-unit {
+  width: 104px;
 }
 .hms-identity .hms-identity-name input.hms-field {
   flex: 1;

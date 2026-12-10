@@ -7,6 +7,7 @@ from modules.hospital.hms.repositories.hospital_section import HospitalSectionRe
 from modules.hospital.hms.repositories.patient import PatientRepository
 from modules.hospital.hms.schemas.common import PaginatedResponse
 from modules.hospital.hms.schemas.patient import PatientCreate, PatientNoPreview, PatientRead, PatientSearchFilters, PatientUpdate
+from modules.hospital.hms.services.patient_age import apply_guardian_rule
 from modules.hospital.hms.services.patient_files import save_patient_aadhar_scan
 from modules.hospital.hms.services.patient_number import PatientNumberService
 
@@ -109,6 +110,7 @@ class PatientService:
             hospital_section_id=data.hospital_section_id
         )
         payload = data.model_dump()
+        apply_guardian_rule(payload)
         payload["facility"] = await self._resolve_facility(data)
         patient = await self.repo.create(PatientCreate(**payload), patient_no=patient_no)
         return await self.get_patient(patient.id)
@@ -118,6 +120,7 @@ class PatientService:
         if not patient:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         payload = data.model_dump(exclude_unset=True)
+        apply_guardian_rule(payload, current_age=patient.age)
         if data.hospital_section_id is not None:
             section = await self.section_repo.get_by_id(data.hospital_section_id)
             payload["facility"] = section.name if section else data.facility

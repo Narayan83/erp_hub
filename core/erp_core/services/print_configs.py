@@ -165,18 +165,22 @@ class PrintConfigService:
 
     # ── layouts ───────────────────────────────────────────────────────────────
 
-    async def designed_layout_entries(self) -> list[tuple[str, Any]]:
-        """Newest designed templates first, scoped strictly to the active product."""
+    async def designed_layout_entries(self) -> list[tuple[str, Any, Any]]:
+        """Designed templates for this product, oldest bill first.
+
+        The oldest bill that created a page stays the layout other bills copy.
+        A later copy of that page is not listed ahead of it.
+        """
         result = await self.repo.session.execute(
-            select(PrintConfig.code, PrintConfig.layout_options)
+            select(PrintConfig.code, PrintConfig.layout_options, PrintConfig.created_at)
             .where(
                 PrintConfig.product == self.repo.product,
                 PrintConfig.is_active.is_(True),
                 PrintConfig.layout_options.is_not(None),
             )
-            .order_by(PrintConfig.updated_at.desc())
+            .order_by(PrintConfig.created_at.asc())
         )
-        return [(str(code), layout) for code, layout in result.all()]
+        return [(str(code), layout, created) for code, layout, created in result.all()]
 
     # ── CRUD ──────────────────────────────────────────────────────────────────
 

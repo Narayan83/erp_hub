@@ -73,7 +73,7 @@
   color: var(--erp-ink);
   font-family: var(--erp-font-family);
   font-size: var(--erp-grid-font-size);
-  line-height: 1;
+  line-height: 2;
 }
 
 .erp-shell .erp-main th,
@@ -112,7 +112,7 @@
   height: var(--erp-grid-filter-height);
   padding: 0 4px;
   font-size: var(--erp-grid-font-size);
-  line-height: 1;
+  line-height: 2;
 }
 
 .erp-shell .erp-main :is(.table-wrap, .table-scroll, .table-responsive, .hms-table-wrap),

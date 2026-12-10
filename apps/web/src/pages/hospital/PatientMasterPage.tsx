@@ -1,5 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
+import { AgeValueField, GuardianFields } from './shared/PatientAgeFields'
+import { AgeUnit, joinAge, showGuardianFields, splitAge } from './shared/patientAge'
 import { rememberCreatedPatient } from './shared/rememberedPatient'
 import './billing/hms-master.css'
 
@@ -37,6 +39,10 @@ type Patient = {
   mobile2?: string | null
   scheme?: string | null
   aadhar_no?: string | null
+  accompanied_by?: string | null
+  accompanied_aadhar?: string | null
+  accompanied_contact?: string | null
+  accompanied_relation?: string | null
   is_existing_patient: boolean
   patient_type?: string | null
   email?: string | null
@@ -56,7 +62,8 @@ const EMPTY = {
   middle_name: '',
   last_name: '',
   date_of_birth: '',
-  age: '0 Days',
+  age_value: '',
+  age_unit: 'Years' as AgeUnit,
   gender: 'M',
   blood_group: '',
   village_code: '',
@@ -77,6 +84,10 @@ const EMPTY = {
   mobile2: '',
   scheme: '',
   aadhar_no: '',
+  accompanied_by: '',
+  accompanied_aadhar: '',
+  accompanied_contact: '',
+  accompanied_relation: '',
   is_existing_patient: false,
   patient_type: 'General',
   email: '',
@@ -171,7 +182,8 @@ export function PatientMasterPage() {
       middle_name: selected.middle_name || '',
       last_name: selected.last_name || '',
       date_of_birth: selected.date_of_birth || '',
-      age: selected.age || '',
+      age_value: splitAge(selected.age).value,
+      age_unit: splitAge(selected.age).unit,
       gender: selected.gender || 'M',
       blood_group: selected.blood_group || '',
       village_code: selected.village_code || '',
@@ -192,6 +204,10 @@ export function PatientMasterPage() {
       mobile2: selected.mobile2 || '',
       scheme: selected.scheme || '',
       aadhar_no: selected.aadhar_no || '',
+      accompanied_by: selected.accompanied_by || '',
+      accompanied_aadhar: selected.accompanied_aadhar || '',
+      accompanied_contact: selected.accompanied_contact || '',
+      accompanied_relation: selected.accompanied_relation || '',
       is_existing_patient: Boolean(selected.is_existing_patient),
       patient_type: selected.patient_type || 'General',
       email: selected.email || '',
@@ -208,8 +224,20 @@ export function PatientMasterPage() {
     setBusy(true)
     setError(null)
     setOk(null)
+    const minor = showGuardianFields(form.age_value, form.age_unit)
+    if ((form.age_unit === 'Days' || form.age_unit === 'Months') && !form.age_value.trim() && mode !== 'Delete') {
+      setError('Enter the age')
+      setBusy(false)
+      return
+    }
+    const { age_value: _ageValue, age_unit: _ageUnit, ...fields } = form
     const payload = {
-      ...form,
+      ...fields,
+      age: joinAge(form.age_value, form.age_unit) || null,
+      accompanied_by: minor ? form.accompanied_by || null : null,
+      accompanied_aadhar: minor ? form.accompanied_aadhar || null : null,
+      accompanied_contact: minor ? form.accompanied_contact || null : null,
+      accompanied_relation: minor ? form.accompanied_relation || null : null,
       hospital_section_id: form.hospital_section_id || null,
       middle_name: form.middle_name || null,
       last_name: form.last_name || null,
@@ -412,15 +440,37 @@ export function PatientMasterPage() {
               disabled={locked}
               value={form.date_of_birth}
               onChange={(e) => {
-                setField('date_of_birth', e.target.value)
-                setField('age', ageFromDob(e.target.value))
+                const dob = e.target.value
+                if (!dob) {
+                  setField('date_of_birth', '')
+                  return
+                }
+                const parts = splitAge(ageFromDob(dob))
+                setForm((prev) => ({
+                  ...prev,
+                  date_of_birth: dob,
+                  age_value: parts.value,
+                  age_unit: parts.unit,
+                }))
               }}
             />
           </div>
           <div className="hms-field-wrap">
             <label>Age</label>
-            <input className="hms-field" disabled={locked} value={form.age} onChange={(e) => setField('age', e.target.value)} />
+            <AgeValueField
+              value={form.age_value}
+              unit={form.age_unit}
+              disabled={locked}
+              onChange={(value, unit) => setForm((prev) => ({ ...prev, age_value: value, age_unit: unit }))}
+            />
           </div>
+          <GuardianFields
+            ageValue={form.age_value}
+            ageUnit={form.age_unit}
+            form={form}
+            disabled={locked}
+            onChange={(key, value) => setField(key, value)}
+          />
           <div className="hms-field-wrap">
             <label>Sex</label>
             <select className="hms-field" disabled={locked} value={form.gender} onChange={(e) => setField('gender', e.target.value)}>

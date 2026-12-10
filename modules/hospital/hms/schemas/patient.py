@@ -57,6 +57,10 @@ class PatientBase(BaseModel):
     mobile2: str | None = Field(None, max_length=20)
     scheme: str | None = Field(None, max_length=100)
     aadhar_no: str | None = Field(None, max_length=20)
+    accompanied_by: str | None = Field(None, max_length=150)
+    accompanied_aadhar: str | None = Field(None, max_length=20)
+    accompanied_contact: str | None = Field(None, max_length=20)
+    accompanied_relation: str | None = Field(None, max_length=80)
     is_existing_patient: bool = False
     patient_type: str | None = Field(None, max_length=50)
     email: str | None = Field(None, max_length=255)
@@ -103,6 +107,10 @@ class PatientUpdate(BaseModel):
     mobile2: str | None = Field(None, max_length=20)
     scheme: str | None = Field(None, max_length=100)
     aadhar_no: str | None = Field(None, max_length=20)
+    accompanied_by: str | None = Field(None, max_length=150)
+    accompanied_aadhar: str | None = Field(None, max_length=20)
+    accompanied_contact: str | None = Field(None, max_length=20)
+    accompanied_relation: str | None = Field(None, max_length=80)
     is_existing_patient: bool | None = None
     patient_type: str | None = Field(None, max_length=50)
     email: str | None = Field(None, max_length=255)

@@ -239,12 +239,8 @@ export function BillTemplateDesignerPage() {
   const toggleGroup = (name: string) => setCollapsed((c) => ({ ...c, [name]: !c[name] }))
 
   const layout = layoutRef.current
-  // Refs so memoised loaders (and adopt/publish) always see the latest document list / code.
-  const documentsRef = useRef<CatalogDocument[]>([])
   const codeRef = useRef('')
-  documentsRef.current = documents
   if (code) codeRef.current = code
-  const currentIsBill = () => documentsRef.current.find((d) => d.code === codeRef.current)?.kind === 'bill'
 
   /* ───────── layout accessors ───────── */
 
@@ -393,14 +389,16 @@ export function BillTemplateDesignerPage() {
     return combined
   }
 
-  /** Remember this document's custom pages so another bill can reuse them. */
+  /** Publish pages this bill owns. A copy stays on this bill and does not replace the original. */
   const publishPages = () => {
     const L = layoutRef.current
     if (!L) return
-    const isBill = currentIsBill()
+    const here = codeRef.current.toUpperCase()
     for (const [c, page] of Object.entries(L.custom_pages || {})) {
-      if (!isCustom(c) || !page) continue
+      if (!isCustom(c) || !page || page.role === 'copy') continue
       const previous = sharedRef.current[c] || {}
+      const source = String(previous.source_code || '').toUpperCase()
+      if (page.role !== 'template' && source && source !== here) continue
       const meta = L.page?.[c]
       const item: SharedPage = {
         name: page.name || c,
@@ -408,27 +406,29 @@ export function BillTemplateDesignerPage() {
         height_mm: page.height_mm,
         orientation: meta?.orientation || previous.orientation || 'portrait',
         page: meta ? deepClone(meta) : previous.page || { orientation: (previous.orientation as 'portrait') || 'portrait' },
-        format: isBill && L.formats?.[c] ? deepClone(L.formats[c]) : previous.format ?? null,
+        format: L.formats?.[c] ? deepClone(L.formats[c]) : previous.format ?? null,
+        source_code: source || here,
       }
       sharedRef.current[c] = item
     }
   }
 
-  /** Selecting a saved page uses that page's size, fields, lines and placement. */
-  const adoptSharedPage = (c: string, replace = false) => {
+  /** Copy a saved page onto this bill. The original page is left unchanged. */
+  const adoptSharedPage = (c: string, replace = false): boolean => {
     const L = layoutRef.current
-    if (!L || !isCustom(c)) return
+    if (!L || !isCustom(c)) return false
     L.custom_pages = L.custom_pages || {}
-    if (L.custom_pages[c] && !replace) return
+    if (L.custom_pages[c] && !replace) return false
     const shared = sharedRef.current[c]
-    if (!shared) return
+    if (!shared) return false
     L.custom_pages[c] = {
       name: shared.name || c,
       width_mm: Number(shared.width_mm),
       height_mm: Number(shared.height_mm),
+      role: 'copy',
     }
     L.formats = L.formats || {}
-    const copied = currentIsBill() ? shared.format : null
+    const copied = shared.format
     if (copied && BAND_IDS.some((b) => (copied[b] || []).length)) {
       L.formats[c] = deepClone(copied)
     } else if (!L.formats[c]) {
@@ -444,6 +444,7 @@ export function BillTemplateDesignerPage() {
     const settings = shared.page && Object.keys(shared.page).length ? shared.page : null
     L.page[c] = settings ? deepClone(settings) : { orientation: (shared.orientation as 'portrait') || 'portrait' }
     if (!L.page[c].orientation) L.page[c].orientation = (shared.orientation as 'portrait') || 'portrait'
+    return true
   }
 
   const pageDims = (c: string): [string, number, number] => {
@@ -526,7 +527,6 @@ export function BillTemplateDesignerPage() {
       ? { ...(catalog.shared_pages || {}) }
       : { ...(catalog.shared_pages || {}), ...sharedRef.current }
     const documents = catalog.documents || []
-    documentsRef.current = documents
     setDocuments([...documents].sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code)))
     if (catalog.bands?.length) {
       const labelById = new Map(catalog.bands.map((b) => [b.id, b.label]))
@@ -562,19 +562,21 @@ export function BillTemplateDesignerPage() {
   /* ───────── toolbar actions ───────── */
 
   const onDocument = (target: string) => {
-    if (!target || target === code) return
+    if (!target || target === code || busy) return
     if (dirty && !window.confirm('Discard unsaved changes to this template?')) return
     setBand('header')
     void loadDocument(target)
   }
 
   const onPage = (fmt: string) => {
-    if (!layoutRef.current) return
+    if (!layoutRef.current || busy) return
     setFormat(fmt)
-    adoptSharedPage(fmt, false)
+    const adopted = adoptSharedPage(fmt, false)
     loadSizeControls(fmt)
     setSel(null)
     syncCanvas(fmt)
+    // A saved template is already designed. Keep it on this report without an unsaved flag.
+    if (adopted) void doSave(fmt)
   }
 
   const onOrientation = (value: string) => {
@@ -606,7 +608,7 @@ export function BillTemplateDesignerPage() {
     const base = c
     let suffix = 2
     while (L.custom_pages[c] || shared[c]) c = `${base}_${suffix++}`
-    L.custom_pages[c] = { name, width_mm: w, height_mm: h }
+    L.custom_pages[c] = { name, width_mm: w, height_mm: h, role: 'template' }
     L.formats[c] = deepClone(bandsOf(format))
     if (isSmallPaper(w, h)) compactForSmallPaper(L.formats[c], w, h, true)
     const src = metaOf(format)
@@ -684,10 +686,13 @@ export function BillTemplateDesignerPage() {
       return
     }
     if (!window.confirm('Remove this custom page and its design?')) return
+    const role = L.custom_pages[format]?.role
+    const source = String(sharedRef.current[format]?.source_code || '').toUpperCase()
+    const ownsTemplate = role !== 'copy' && (!source || source === codeRef.current.toUpperCase())
     delete L.custom_pages[format]
     delete L.formats[format]
     delete L.page[format]
-    delete sharedRef.current[format]
+    if (ownsTemplate) delete sharedRef.current[format]
     setFormat('A4')
     loadSizeControls('A4')
     setSel(null)
@@ -1063,12 +1068,13 @@ export function BillTemplateDesignerPage() {
     }
   }
 
-  const doSave = async () => {
+  const doSave = async (fmtOverride?: string) => {
     const L = layoutRef.current
     if (!L || !code) return
     setBusy(true)
     try {
-      const active = updatePage()
+      // Page width state is still the previous sheet when a shared template was just chosen.
+      const active = fmtOverride || updatePage()
       L.active_format = active
       publishPages()
       const saved = await api.put<LayoutPayload>(`/print-configs/layouts/by-code/${encodeURIComponent(code)}`, {
@@ -1095,6 +1101,7 @@ export function BillTemplateDesignerPage() {
             verify.custom_height_mm &&
             verify.layout_options?.designed
           if (!ok) {
+            setDirty(true)
             setNotice({
               kind: 'err',
               text: `Save reported OK but the server still shows paper=${verify.paper_size || '—'}, designed=${!!verify.layout_options?.designed}. Save again, then open a bill preview.`,
@@ -1111,6 +1118,7 @@ export function BillTemplateDesignerPage() {
       syncCanvas(active)
       setNotice({ kind: 'ok', text: msg })
     } catch (e) {
+      setDirty(true)
       fail(e)
     } finally {
       setBusy(false)

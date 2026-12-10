@@ -782,11 +782,15 @@ def custom_pages_of(layout: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
             continue
         if width < 40 or height < 40 or width > 1000 or height > 1000:
             continue
-        pages[code] = {
+        page = {
             "name": str(value.get("name") or code)[:80],
             "width_mm": round(width, 1),
             "height_mm": round(height, 1),
         }
+        role = str(value.get("role") or "").strip().lower()
+        if role in {"template", "copy"}:
+            page["role"] = role
+        pages[code] = page
     return pages
 
 
@@ -805,7 +809,7 @@ def _shared_page_format(raw_format: Any) -> dict[str, list[Any]] | None:
     return cleaned if found else None
 
 
-# Everything that makes one custom page print the same on every document.
+# Page setup copied once when another bill starts from this page.
 _SHARED_PAGE_KEYS = (
     "orientation",
     "margin_top_mm",
@@ -835,43 +839,74 @@ def shared_page_settings(meta: Any) -> dict[str, Any]:
     return settings
 
 
-def collect_shared_pages(entries: list[tuple[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Custom pages already saved on any bill, newest layout first.
+def _shared_entry_parts(item: Any) -> tuple[str, Any, Any]:
+    if isinstance(item, tuple):
+        if len(item) >= 3:
+            return str(item[0]), item[1], item[2]
+        if len(item) >= 2:
+            return str(item[0]), item[1], None
+    return "", None, None
 
-    Choosing that page on another bill uses this same size, field layout,
-    and page setup. Field layout is included only when the source is a bill.
+
+def _created_sort_key(value: Any) -> tuple[int, str]:
+    if value is None:
+        return (1, "")
+    stamp = value.isoformat() if hasattr(value, "isoformat") else str(value)
+    return (0, stamp)
+
+
+def _template_rank(role: str) -> int:
+    """Lower wins. A later copy must not become the page other bills start from."""
+    if role == "template":
+        return 0
+    if role == "copy":
+        return 2
+    return 1
+
+
+def collect_shared_pages(entries: list[tuple[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Pages that another bill can copy when starting a design.
+
+    The original page stays the source. A bill that already saved its own copy
+    is not the source, so editing that copy does not change the original or the
+    layout offered to the next bill. Field layout is included only from a bill.
     """
     shared: dict[str, dict[str, Any]] = {}
-    for doc_code, raw in entries:
+    ranks: dict[str, int] = {}
+    ordered = sorted(
+        (_shared_entry_parts(item) for item in entries),
+        key=lambda row: _created_sort_key(row[2]),
+    )
+    for doc_code, raw, _created in ordered:
         if not isinstance(raw, dict) or not raw.get("designed"):
             continue
         is_bill = layout_family(str(doc_code or "")) in _BILL_CODES
         formats = raw.get("formats") if isinstance(raw.get("formats"), dict) else {}
         page_meta = raw.get("page") if isinstance(raw.get("page"), dict) else {}
         for page_code, page in custom_pages_of(raw).items():
+            role = str(page.get("role") or "")
+            rank = _template_rank(role)
+            current_rank = ranks.get(page_code)
+            if current_rank is not None and rank >= current_rank:
+                continue
             meta = page_meta.get(page_code) if isinstance(page_meta, dict) else None
             settings = shared_page_settings(meta)
             band_format = _shared_page_format(formats.get(page_code)) if is_bill else None
-            current = shared.get(page_code)
-            if current is None:
-                shared[page_code] = {
-                    "name": page["name"],
-                    "width_mm": page["width_mm"],
-                    "height_mm": page["height_mm"],
-                    "orientation": settings["orientation"],
-                    "format": band_format,
-                    "page": settings,
-                }
-                continue
-            if current.get("format") is None and band_format is not None:
-                current["format"] = band_format
-                current["page"] = settings
-                current["orientation"] = settings["orientation"]
+            shared[page_code] = {
+                "name": page["name"],
+                "width_mm": page["width_mm"],
+                "height_mm": page["height_mm"],
+                "orientation": settings["orientation"],
+                "format": deepcopy(band_format) if band_format is not None else None,
+                "page": deepcopy(settings),
+                "source_code": str(doc_code or "").strip().upper(),
+            }
+            ranks[page_code] = rank
     return shared
 
 
 def apply_shared_pages(layout: dict[str, Any] | None, shared: dict[str, Any] | None) -> dict[str, Any] | None:
-    """Use the saved page design wherever that page is selected."""
+    """Fill a page that has no design yet. A saved copy is left as it was saved."""
     if not isinstance(layout, dict) or not shared:
         return layout
     raw_pages = layout.get("custom_pages")
@@ -887,13 +922,20 @@ def apply_shared_pages(layout: dict[str, Any] | None, shared: dict[str, Any] | N
         source = shared.get(key)
         if not isinstance(source, dict):
             continue
-        band_format = source.get("format")
-        if isinstance(band_format, dict):
-            formats[key] = deepcopy(band_format)
-            if code != key and code in formats:
-                formats.pop(code, None)
+        existing = formats.get(key)
+        if not isinstance(existing, dict):
+            existing = formats.get(code)
+        if not isinstance(existing, dict) or _shared_page_format(existing) is None:
+            band_format = source.get("format")
+            if isinstance(band_format, dict):
+                formats[key] = deepcopy(band_format)
+                if code != key and code in formats:
+                    formats.pop(code, None)
+        existing_meta = page_meta.get(key)
+        if not isinstance(existing_meta, dict):
+            existing_meta = page_meta.get(code)
         settings = source.get("page")
-        if isinstance(settings, dict) and settings:
+        if (not isinstance(existing_meta, dict) or not existing_meta) and isinstance(settings, dict) and settings:
             page_meta[key] = deepcopy(settings)
             if code != key and code in page_meta:
                 page_meta.pop(code, None)

@@ -182,7 +182,7 @@
  [],
  False,
  False,
- 1796730457,
+ 1796896563,
  [('run.exe',
    'E:\\fullstack\\others\\erp_hub\\apps\\api\\.venv\\Lib\\site-packages\\PyInstaller\\bootloader\\Windows-64bit-intel\\run.exe',
    'EXECUTABLE')],

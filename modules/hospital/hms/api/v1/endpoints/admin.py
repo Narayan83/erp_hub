@@ -65,6 +65,7 @@ TABLE_CLASSIFICATION: dict[str, tuple[str, bool]] = {
     "opd_bill_lines": ("OPD / Billing", True),
     "opd_bill_payments": ("OPD / Billing", True),
     "opd_tokens": ("OPD / Billing", True),
+    "patient_registrations": ("OPD / Billing", True),
     # --- IPD --------------------------------------------------------------
     "ipd_admissions": ("IPD / Admissions", True),
     "ipd_bills": ("IPD / Admissions", True),
@@ -116,6 +117,8 @@ TABLE_CLASSIFICATION: dict[str, tuple[str, bool]] = {
     # --- Hospital configuration ------------------------------------------
     "hospital_sections": ("Hospital Configuration", False),
     "departments": ("Hospital Configuration", False),
+    "districts": ("Hospital Configuration", False),
+    "taluks": ("Hospital Configuration", False),
     "wards": ("Hospital Configuration", False),
     "doctors": ("Hospital Configuration", False),
     "authorities": ("Hospital Configuration", False),
