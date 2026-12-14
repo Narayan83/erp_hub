@@ -215,6 +215,8 @@ class PharmacyPurchaseBillRepository(BaseRepository[PharmacyPurchaseBill]):
             "item_count": line_count,
             "gross_amount": PharmacyPurchaseBill.gross_amount,
             "discount_amount": PharmacyPurchaseBill.discount_amount,
+            "special_discount_amount": PharmacyPurchaseBill.special_discount_amount,
+            "cash_discount_amount": PharmacyPurchaseBill.cash_discount_amount,
             "net_amount": PharmacyPurchaseBill.net_amount,
             "status": PharmacyPurchaseBill.status,
         }
@@ -231,6 +233,8 @@ class PharmacyPurchaseBillRepository(BaseRepository[PharmacyPurchaseBill]):
             "item_count": line_count,
             "gross_amount": PharmacyPurchaseBill.gross_amount,
             "discount_amount": PharmacyPurchaseBill.discount_amount,
+            "special_discount_amount": PharmacyPurchaseBill.special_discount_amount,
+            "cash_discount_amount": PharmacyPurchaseBill.cash_discount_amount,
             "net_amount": PharmacyPurchaseBill.net_amount,
             "status": PharmacyPurchaseBill.status,
         }

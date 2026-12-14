@@ -153,7 +153,11 @@ class ModificationBillReportService:
                     bill_date=bill.bill_date,
                     bill_no=bill.bill_no,
                     patient_no=self._patient_no(bill, patient),
-                    patient_name=self._patient_name(patient),
+                    patient_name=(
+                        str(getattr(bill, "walk_in_name", "") or "").strip()
+                        if not patient and getattr(bill, "walk_in_name", None)
+                        else self._patient_name(patient)
+                    ),
                     net_amount=amount,
                     modified_at=getattr(bill, "updated_at", None),
                     modified_by=user_names.get(user_id) if user_id else None,

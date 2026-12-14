@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
+import { PatientRecordsViewer } from './PatientRecordsViewer'
 
 type Patient = { id: string; patient_no: string; full_name: string; mobile?: string | null; age?: string | null; gender?: string }
 type Opd = { id: string; bill_no: string; bill_date: string; net_amount?: number | string; doctor_name?: string }
@@ -101,6 +102,9 @@ export function PatientHistoryPage({ title = 'Patient History OPD' }: Props) {
           </table>
         </div>
       </div>
+      {patient && (
+        <PatientRecordsViewer patientId={patient.id} patientNo={patient.patient_no} patientName={patient.full_name} />
+      )}
     </div>
   )
 }

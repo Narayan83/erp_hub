@@ -633,7 +633,7 @@ $img.Dispose()
 
 
 _PRINT_PS = r"""
-param($PrinterFile, $PngPath, $WidthMm, $HeightMm, $Copies, $Landscape)
+param($PrinterFile, $PngPath, $WidthMm, $HeightMm, $Copies, $Landscape, $PaperW, $PaperH, $DrawTop)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $Printer = (Get-Content -LiteralPath $PrinterFile -Raw -Encoding UTF8).Trim()
@@ -657,36 +657,113 @@ if ($hMm -gt 0) {
 } else {
   $h = [int][Math]::Max(80, ($crop.Height / [double]$crop.Width) * $w)
 }
-# Prefer a paper size exposed by the printer driver. Windows drivers commonly
-# reject an arbitrary 210x148 custom form and silently fall back to default A4.
-# Standard A5 is stored as 148x210; selecting it with Landscape gives 210x148.
-$matchedPaper = $null
-$matchedLandscape = $false
-$bestScore = [int]::MaxValue
-foreach ($paper in $settings.PaperSizes) {
-  $directScore = [Math]::Abs([int]$paper.Width - $w) + [Math]::Abs([int]$paper.Height - $h)
-  # Prefer a direct/transverse form on a tie so the printer can feed the
-  # physical sheet 210x148 instead of rotating standard 148x210 A5.
-  if ($directScore -le 8 -and $directScore -le $bestScore) {
-    $matchedPaper = $paper
-    $matchedLandscape = $false
-    $bestScore = $directScore
+# The preview image is already the final page. $PaperW/$PaperH is the driver
+# sheet chosen for it. A 210x148 preview uses the 210-wide sheet (A4) and is
+# drawn across that full width at the top. Landscape is only set when the
+# preview is a stock page stored the other way, such as A4 landscape.
+function Find-PaperBySize($printerSettings, $wantW, $wantH) {
+  foreach ($paper in $printerSettings.PaperSizes) {
+    if ([Math]::Abs([int]$paper.Width - $wantW) -le 8 -and [Math]::Abs([int]$paper.Height - $wantH) -le 8) {
+      return $paper
+    }
   }
-  $swappedScore = [Math]::Abs([int]$paper.Width - $h) + [Math]::Abs([int]$paper.Height - $w)
-  if ($swappedScore -le 8 -and $swappedScore -lt $bestScore) {
-    $matchedPaper = $paper
-    $matchedLandscape = $true
-    $bestScore = $swappedScore
+  return $null
+}
+function Register-PreviewForm($printerName, $widthMm, $heightMm) {
+  if (-not ("ErpPreviewForm" -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class ErpPreviewForm {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public class PrinterDefaults {
+    public IntPtr pDatatype = IntPtr.Zero;
+    public IntPtr pDevMode = IntPtr.Zero;
+    public int DesiredAccess;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct FormInfo1 {
+    public uint Flags;
+    [MarshalAs(UnmanagedType.LPWStr)]
+    public string Name;
+    public int Width;
+    public int Height;
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+  }
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern bool OpenPrinter(string name, out IntPtr handle, PrinterDefaults defaults);
+  [DllImport("winspool.drv", SetLastError = true)]
+  public static extern bool ClosePrinter(IntPtr handle);
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern bool AddForm(IntPtr handle, int level, ref FormInfo1 form);
+
+  public static bool AddPreviewForm(string printer, string formName, int widthUm, int heightUm) {
+    if (TryAdd(printer, formName, widthUm, heightUm, 4)) return true;
+    return TryAdd(printer, formName, widthUm, heightUm, 8);
+  }
+
+  static bool TryAdd(string printer, string formName, int widthUm, int heightUm, int access) {
+    PrinterDefaults defaults = new PrinterDefaults();
+    defaults.DesiredAccess = access;
+    IntPtr handle;
+    if (!OpenPrinter(printer, out handle, defaults)) return false;
+    try {
+      FormInfo1 form = new FormInfo1();
+      form.Flags = 2;
+      form.Name = formName;
+      form.Width = widthUm;
+      form.Height = heightUm;
+      form.Left = 0;
+      form.Top = 0;
+      form.Right = widthUm;
+      form.Bottom = heightUm;
+      return AddForm(handle, 1, ref form);
+    } finally {
+      ClosePrinter(handle);
+    }
   }
 }
+"@
+  }
+  $formName = "ERP {0}x{1}" -f ([int][Math]::Round([double]$widthMm * 10)), ([int][Math]::Round([double]$heightMm * 10))
+  $sizeW = [int][Math]::Round([double]$widthMm * 1000)
+  $sizeH = [int][Math]::Round([double]$heightMm * 1000)
+  [void][ErpPreviewForm]::AddPreviewForm($printerName, $formName, $sizeW, $sizeH)
+}
+$targetW = 0
+$targetH = 0
+try { $targetW = [int]$PaperW } catch { $targetW = 0 }
+try { $targetH = [int]$PaperH } catch { $targetH = 0 }
+$matchedPaper = $null
+if ($targetW -gt 0 -and $targetH -gt 0) {
+  $matchedPaper = Find-PaperBySize $settings $targetW $targetH
+}
+if ($null -eq $matchedPaper -and $hMm -gt 0) {
+  try { Register-PreviewForm $Printer $WidthMm $hMm } catch { }
+  $settings = New-Object System.Drawing.Printing.PrinterSettings
+  $settings.PrinterName = $Printer
+  if (-not $settings.IsValid) { throw "Printer is not valid: $Printer" }
+  $settings.Copies = [int16]$Copies
+  $doc.PrinterSettings = $settings
+  $doc.DefaultPageSettings = $settings.DefaultPageSettings.Clone()
+  $doc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins 0, 0, 0, 0
+  $matchedPaper = Find-PaperBySize $settings $w $h
+}
+$useLandscape = ($Landscape -eq '1' -or $Landscape -eq 'true')
+$doc.DefaultPageSettings.Landscape = $false
 if ($null -ne $matchedPaper) {
   $doc.DefaultPageSettings.PaperSize = $matchedPaper
-  $doc.DefaultPageSettings.Landscape = $matchedLandscape
 } else {
-  # Thermal and genuinely custom forms may not be listed by the driver.
-  $doc.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize "ERP Custom", $w, $h
-  $doc.DefaultPageSettings.Landscape = $false
+  $doc.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize "ERP Preview", $w, $h
 }
+$doc.DefaultPageSettings.Landscape = $useLandscape
+$script:pw = $w
+$script:ph = $h
+$script:drawTop = 0
+if ($DrawTop -eq '1' -or $DrawTop -eq 'true') { $script:drawTop = 1 }
 $active = [string]$doc.PrinterSettings.PrinterName
 if ($active -ne $Printer) {
   throw "Windows would print to '$active' instead of '$Printer'"
@@ -694,7 +771,16 @@ if ($active -ne $Printer) {
 $script:bmp = $crop
 $doc.add_PrintPage({
   param($sender, $e)
-  $e.Graphics.DrawImage($script:bmp, $e.PageBounds)
+  $page = $e.PageBounds
+  $sameWidth = [Math]::Abs($page.Width - $script:pw) -le 24
+  if ($script:drawTop -eq 1 -and $sameWidth) {
+    $drawW = $page.Width
+    $drawH = [int][Math]::Round($script:ph * $page.Width / [double]$script:pw)
+    $rect = New-Object System.Drawing.Rectangle $page.X, $page.Y, $drawW, $drawH
+    $e.Graphics.DrawImage($script:bmp, $rect)
+  } else {
+    $e.Graphics.DrawImage($script:bmp, $page)
+  }
   $e.HasMorePages = $false
 })
 $doc.Print()
@@ -1353,6 +1439,142 @@ def html_to_pdf_bytes(html: str) -> bytes:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def _printer_papers(printer: str) -> list[tuple[str, int, int]]:
+    """Driver paper sizes as (name, width, height) in hundredths of an inch."""
+    import uuid
+
+    folder = Path(tempfile.gettempdir()) / f"erp-papers-{uuid.uuid4().hex}"
+    folder.mkdir(parents=True, exist_ok=True)
+    printer_file = folder / "printer.txt"
+    script_path = folder / "papers.ps1"
+    printer_file.write_text(printer, encoding="utf-8")
+    script_path.write_text(
+        "param($PrinterFile)\n"
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.Drawing\n"
+        "$Printer = (Get-Content -LiteralPath $PrinterFile -Raw -Encoding UTF8).Trim()\n"
+        "$s = New-Object System.Drawing.Printing.PrinterSettings\n"
+        "$s.PrinterName = $Printer\n"
+        "if (-not $s.IsValid) { exit 2 }\n"
+        "foreach ($p in $s.PaperSizes) {\n"
+        "  $name = ([string]$p.PaperName) -replace '\\|','/'\n"
+        "  Write-Output (\"{0}|{1}|{2}\" -f $p.Width, $p.Height, $name)\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    try:
+        done = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(script_path),
+                "-PrinterFile",
+                str(printer_file),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+            creationflags=_subprocess_flags(),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    finally:
+        import shutil
+
+        shutil.rmtree(folder, ignore_errors=True)
+    if done.returncode != 0:
+        return []
+    papers: list[tuple[str, int, int]] = []
+    for line in (done.stdout or "").splitlines():
+        parts = line.strip().split("|", 2)
+        if len(parts) != 3:
+            continue
+        try:
+            papers.append((parts[2], int(parts[0]), int(parts[1])))
+        except ValueError:
+            continue
+    return papers
+
+
+def _hundredths_mm(mm: float) -> int:
+    return int(round(float(mm) / 25.4 * 100.0))
+
+
+def choose_preview_paper(
+    width_mm: float,
+    height_mm: float,
+    papers: list[tuple[str, int, int]],
+) -> dict[str, object]:
+    """Choose the driver sheet that prints the preview at its real size.
+
+    ``papers`` are ``(name, width, height)`` in hundredths of an inch, the way
+    Windows lists them. A half A4 fed like A4 is already 210 mm wide, so a
+    210×148 preview is drawn across that width, at the top, and is not rotated.
+    A stock landscape page is the one case that uses the landscape flag: A4 is
+    stored 210×297, and the preview is the wide sheet 297×210.
+    """
+    want_w = _hundredths_mm(width_mm)
+    want_h = _hundredths_mm(height_mm)
+    tol = 8
+
+    def close(left: int, right: int) -> bool:
+        return abs(int(left) - int(right)) <= tol
+
+    hosts: list[tuple[int, str, int, int]] = []
+    for name, paper_w, paper_h in papers:
+        if close(paper_w, want_w) and paper_h + tol >= want_h and paper_h + tol >= paper_w:
+            hosts.append((paper_h, name, paper_w, paper_h))
+    if hosts:
+        _, name, paper_w, paper_h = min(hosts)
+        return {
+            "paper_w": paper_w,
+            "paper_h": paper_h,
+            "landscape": False,
+            "draw_top": not close(paper_h, want_h),
+            "custom": False,
+        }
+
+    exact: list[tuple[int, str, int, int]] = []
+    for name, paper_w, paper_h in papers:
+        if close(paper_w, want_w) and close(paper_h, want_h):
+            exact.append((abs(paper_w - want_w) + abs(paper_h - want_h), name, paper_w, paper_h))
+    if exact:
+        _, _name, paper_w, paper_h = min(exact)
+        return {
+            "paper_w": paper_w,
+            "paper_h": paper_h,
+            "landscape": False,
+            "draw_top": False,
+            "custom": False,
+        }
+
+    swapped: list[tuple[int, str, int, int]] = []
+    for name, paper_w, paper_h in papers:
+        if close(paper_w, want_h) and close(paper_h, want_w):
+            swapped.append((abs(paper_w - want_h) + abs(paper_h - want_w), name, paper_w, paper_h))
+    if swapped:
+        _, _name, paper_w, paper_h = min(swapped)
+        return {
+            "paper_w": paper_w,
+            "paper_h": paper_h,
+            "landscape": True,
+            "draw_top": False,
+            "custom": False,
+        }
+
+    return {
+        "paper_w": want_w,
+        "paper_h": want_h,
+        "landscape": False,
+        "draw_top": False,
+        "custom": True,
+    }
+
+
 def print_html_document(
     html: str,
     printer_name: str | None = None,
@@ -1360,7 +1582,11 @@ def print_html_document(
     bill_format: str | None = None,
     orientation: str | None = None,
 ) -> dict:
-    """Render the bill at slip width and print or save a slip-sized PDF (no browser dialog)."""
+    """Print the preview page at the size and direction shown on screen.
+
+    The designed sheet is already in the HTML. A 210 mm wide preview is printed
+    across the full 210 mm width. It is not turned onto a short-edge feed.
+    """
     if sys.platform != "win32":
         raise RuntimeError("Direct print is only available on Windows")
     info = list_installed_printers()
@@ -1482,6 +1708,20 @@ def print_html_document(
     printer_file = folder / "printer.txt"
     printer_file.write_text(printer, encoding="utf-8")
     print_ps.write_text(_PRINT_PS, encoding="utf-8")
+    if print_h:
+        choice = choose_preview_paper(print_w, print_h, _printer_papers(printer))
+        paper_w = int(choice["paper_w"])
+        paper_h = int(choice["paper_h"])
+        landscape_flag = "1" if choice["landscape"] else "0"
+        draw_top = "1" if choice["draw_top"] else "0"
+        if choice["custom"]:
+            paper_w = 0
+            paper_h = 0
+    else:
+        paper_w = 0
+        paper_h = 0
+        landscape_flag = "0"
+        draw_top = "0"
     ps = subprocess.run(
         [
             "powershell",
@@ -1502,7 +1742,13 @@ def print_html_document(
             "-Copies",
             str(copies),
             "-Landscape",
-            "0",
+            landscape_flag,
+            "-PaperW",
+            str(paper_w),
+            "-PaperH",
+            str(paper_h),
+            "-DrawTop",
+            draw_top,
         ],
         capture_output=True,
         text=True,

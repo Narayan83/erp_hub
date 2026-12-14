@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -9,60 +10,64 @@ for path in (ROOT, ROOT / "core", ROOT / "apps" / "api"):
     if text not in sys.path:
         sys.path.insert(0, text)
 
-from modules.hospital.hms.reports.user_cash_transaction_context import (
-    build_user_cash_transaction_report_context,
-)
 from modules.hospital.hms.services.user_cash_transaction_report import (
     UserCashTransactionReportService,
     _CashRow,
 )
 
 
-def test_cancelled_bill_is_visible_but_excluded_from_report_totals():
-    service = object.__new__(UserCashTransactionReportService)
-    cancelled = _CashRow(
+def _row(doc_no: str, amount: str, *, is_cancelled: bool) -> _CashRow:
+    return _CashRow(
         section="OPD",
         user_id="user-1",
-        doc_no="OPD-100",
+        doc_no=doc_no,
         patient_no="P-100",
         patient_name="Patient One",
         payment_mode_id="cash",
         payment_mode_name="Cash",
-        amount=Decimal("125.00"),
+        amount=Decimal(amount),
         entry_date=date(2026, 12, 4),
-        is_cancelled=True,
-    )
-    report = service._build_detail(
-        [cancelled],
-        name_map={"user-1": "User One"},
-        display_name="User One",
-        single_user_id="user-1",
-        from_date=cancelled.entry_date,
-        to_date=cancelled.entry_date,
-        mode_label="Cash",
+        is_cancelled=is_cancelled,
     )
 
+
+def _service(rows: list[_CashRow]) -> UserCashTransactionReportService:
+    service = object.__new__(UserCashTransactionReportService)
+
+    async def resolve_users(_user_id):
+        return ["user-1"], "User One", {"user-1": "User One"}
+
+    async def resolve_mode(_mode_id):
+        return None, "All Modes"
+
+    async def fetch_rows(*_args):
+        return list(rows)
+
+    async def fetch_none(*_args):
+        return []
+
+    service._resolve_users = resolve_users
+    service._resolve_payment_mode = resolve_mode
+    service._fetch_opd_rows = fetch_rows
+    service._fetch_ipd_rows = fetch_none
+    service._fetch_pathology_rows = fetch_none
+    service._fetch_single_service_rows = fetch_none
+    service._fetch_voucher_rows = fetch_none
+    return service
+
+
+def test_cancelled_bills_are_removed_from_report():
+    service = _service(
+        [_row("OPD-100", "125.00", is_cancelled=True), _row("OPD-101", "50.00", is_cancelled=False)]
+    )
+
+    report = asyncio.run(service.build_report(user_id="user-1", report_type="detail"))
     opd = next(group for group in report.bill_type_groups if group.bill_type == "OPD")
-    row = opd.payment_groups[0].rows[0]
-    assert row.is_cancelled is True
-    assert row.amount == Decimal("125.00")
-    assert opd.payment_groups[0].subtotal == Decimal("0")
-    assert report.bill_collection_total == Decimal("0")
-    assert report.overall_grand_total == Decimal("0")
-    row_context = build_user_cash_transaction_report_context(report)["bill_type_groups"][0][
-        "payment_groups"
-    ][0]["rows"][0]
-    assert row_context["is_cancelled"] is True
-    assert row_context["amount"] == "125.00"
+    bill_nos = [row.bill_no for group in opd.payment_groups for row in group.rows]
+    assert bill_nos == ["OPD-101"]
+    assert report.bill_collection_total == Decimal("50.00")
+    assert report.overall_grand_total == Decimal("50.00")
 
-    day_report = service._build_day_wise(
-        [cancelled],
-        name_map={"user-1": "User One"},
-        display_name="User One",
-        single_user_id="user-1",
-        from_date=cancelled.entry_date,
-        to_date=cancelled.entry_date,
-        mode_label="Cash",
-    )
-    assert day_report.day_groups[0].day_total == Decimal("0")
-    assert day_report.overall_grand_total == Decimal("0")
+    day_report = asyncio.run(service.build_report(user_id="user-1", report_type="day_wise"))
+    assert day_report.day_groups[0].day_total == Decimal("50.00")
+    assert day_report.overall_grand_total == Decimal("50.00")

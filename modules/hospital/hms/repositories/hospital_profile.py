@@ -23,6 +23,7 @@ DEFAULT_SETTINGS = {
     "medical_shop_gstin": "29ABCDE1234F1Z5",
     "hospital_registration_number": None,
     "software_id": "HMS-2025-001",
+    "pathology_patient_id_required": True,
 }
 
 

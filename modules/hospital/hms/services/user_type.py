@@ -39,3 +39,11 @@ class UserTypeService:
             setattr(item, field, value)
         await self.repo.session.flush()
         return UserTypeRead.model_validate(item)
+
+    async def delete_user_type(self, user_type_id: str) -> UserTypeRead:
+        item = await self.repo.get_by_id(user_type_id)
+        if not item:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User type not found")
+        item.is_active = False
+        await self.repo.session.flush()
+        return UserTypeRead.model_validate(item)

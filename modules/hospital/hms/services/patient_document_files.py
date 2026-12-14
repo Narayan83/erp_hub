@@ -1,3 +1,4 @@
+import mimetypes
 import uuid
 from pathlib import Path
 
@@ -104,6 +105,45 @@ async def save_patient_document_pdf(patient_id: str, upload: UploadFile) -> tupl
 
     target.write_bytes(content)
     return _relative_path(target), len(content)
+
+
+def save_patient_document_bytes(patient_id: str, content: bytes, suffix: str) -> tuple[str, int]:
+    """Store raw bytes (a writing-pad PNG) beside scanned documents."""
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file")
+    if len(content) > MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document must be under 50 MB",
+        )
+    folder = _storage_root(create=True) / patient_id
+    folder.mkdir(parents=True, exist_ok=True)
+    filename = f"doc_{uuid.uuid4().hex}{suffix}"
+    target = folder / filename
+    target.write_bytes(content)
+    return _relative_path(target), len(content)
+
+
+def patient_document_media_type(stored_path: str, original_name: str | None) -> tuple[str, str]:
+    """Media type and download name. PDF scans keep the previous .pdf behaviour."""
+    name = original_name or Path(stored_path).name
+    suffix = Path(stored_path).suffix.lower() or Path(name).suffix.lower()
+    if suffix == ".png":
+        if not name.lower().endswith(".png"):
+            name = f"{Path(name).stem}.png"
+        return "image/png", name
+    if suffix in {".jpg", ".jpeg"}:
+        if not name.lower().endswith((".jpg", ".jpeg")):
+            name = f"{Path(name).stem}.jpg"
+        return "image/jpeg", name
+    if suffix == ".webp":
+        return "image/webp", name
+    if suffix in {"", ".pdf"}:
+        if not name.lower().endswith(".pdf"):
+            name = f"{Path(name).stem}.pdf"
+        return "application/pdf", name
+    guessed = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return guessed, name
 
 
 def resolve_patient_document_file(path: str | None) -> Path | None:

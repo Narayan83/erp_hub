@@ -45,6 +45,8 @@ RegisterSort = Literal[
     "item_count",
     "gross_amount",
     "discount_amount",
+    "special_discount_amount",
+    "cash_discount_amount",
     "net_amount",
     "status",
 ]
@@ -357,6 +359,8 @@ async def list_purchase_bills(
     f_item_count: str | None = Query(None),
     f_gross_amount: str | None = Query(None),
     f_discount_amount: str | None = Query(None),
+    f_special_discount_amount: str | None = Query(None),
+    f_cash_discount_amount: str | None = Query(None),
     f_net_amount: str | None = Query(None),
     f_status: str | None = Query(None),
     _: User = Depends(get_current_user),
@@ -381,6 +385,8 @@ async def list_purchase_bills(
                 "item_count": f_item_count,
                 "gross_amount": f_gross_amount,
                 "discount_amount": f_discount_amount,
+                "special_discount_amount": f_special_discount_amount,
+                "cash_discount_amount": f_cash_discount_amount,
                 "net_amount": f_net_amount,
                 "status": f_status,
             }.items()

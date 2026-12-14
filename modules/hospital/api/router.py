@@ -15,6 +15,7 @@ from modules.hospital.hms.api.v1.endpoints import (
     dashboard_shortcuts,
     departments,
     districts,
+    doctor_desk,
     doctors,
     hospital_profile,
     hospital_sections,
@@ -81,6 +82,7 @@ hospital_api.include_router(
     patient_no_formats.router, prefix="/patient-no-formats", tags=["hospital-patient-no-formats"]
 )
 hospital_api.include_router(doctors.router, prefix="/doctors", tags=["hospital-doctors"])
+hospital_api.include_router(doctor_desk.router, prefix="/doctor-desk", tags=["hospital-doctor-desk"])
 hospital_api.include_router(
     patient_service_masters.router,
     prefix="/patient-services",

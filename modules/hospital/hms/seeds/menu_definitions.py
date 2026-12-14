@@ -90,6 +90,7 @@ MENU_DEFINITIONS = [
     ("scanned_document_date_modification", "Scanned Document Date Modification", "ward_management", 7, 53, 'MDFYDATE', 'SD'),
     ("user_wise_report", "User Wise Report", "ward_management", 8, 84, 'UREP', None),
     ("alter_scanned_document_id", "Alter Scanned Document ID", "ward_management", 9, 85, 'MSCAN', None),
+    ("doctor_desk", "Doctor Desk", "medical_records", 0, None, None, None),
     ("patient_history_opd", "Patient History OPD", "medical_records", 1, 14, 'DVIEW', None),
     ("patient_history_search", "Patient History Search", "medical_records", 2, 83, 'FMSCANRP', None),
     ("user_wise_cash_transaction_report", "User wise Cash Transaction Report", "reports", 1, 27, 'ALLUREP', None),
@@ -162,3 +163,15 @@ MENU_DEFINITIONS = [
     ("user_role_mapping", "Role Mapping", "user_management", 5, None, None, None),
     ("notification_setup", "Notification Setup", "user_management", 6, None, None, None),
 ]
+
+# Menus that belong only to the hospital product. Other products must not see them.
+HOSPITAL_ONLY_MENUS = frozenset({"doctor_desk"})
+
+# (can_view, can_create, can_update, can_delete)
+# Super Admin already receives every menu. Billing can open the desk and print,
+# but pad writes are refused unless the login is a doctor user type.
+DOCTOR_DESK_ROLE_GRANTS = {
+    "Admin": (True, True, True, True),
+    "Billing": (True, False, False, False),
+    "Reception": (True, False, False, False),
+}

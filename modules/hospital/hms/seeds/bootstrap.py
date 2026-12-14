@@ -21,7 +21,11 @@ from modules.hospital.hms.models.role_menu_permission import RoleMenuPermission
 from modules.hospital.hms.models.user import User
 from modules.hospital.hms.models.user_role_mapping import UserRoleMapping
 from modules.hospital.hms.models.user_type import UserType
-from modules.hospital.hms.seeds.menu_definitions import MENU_DEFINITIONS
+from modules.hospital.hms.seeds.menu_definitions import (
+    DOCTOR_DESK_ROLE_GRANTS,
+    HOSPITAL_ONLY_MENUS,
+    MENU_DEFINITIONS,
+)
 
 USER_TYPES = [
     ("admin", "Admin", 1, False),
@@ -176,6 +180,7 @@ async def seed_initial_data(session: AsyncSession) -> None:
     await _seed_billing_structure(session)
     menu_map = await _seed_menus(session)
     await _seed_role_permissions(session, role_map, menu_map)
+    await _seed_doctor_desk_roles(session, role_map, menu_map)
     await _seed_super_admin(session, role_map["Super Admin"], user_type_map["admin"])
 
 
@@ -201,6 +206,7 @@ async def seed_hospital_domain(session: AsyncSession) -> None:
     from modules.hospital.hms.services.single_service_opd import SingleServiceOpdService
 
     await SingleServiceOpdService(session).ensure_option_menus()
+    await _assign_doctor_desk_roles(session)
 
 
 async def _seed_default_opd_service(session: AsyncSession) -> None:
@@ -626,6 +632,7 @@ async def _seed_menus(session: AsyncSession) -> dict[str, str]:
                 legacy_mcode=legacy_mcode,
                 legacy_form=legacy_form,
                 parameters=parameters,
+                module="hospital" if code in HOSPITAL_ONLY_MENUS else "core",
                 is_active=True,
             )
             session.add(menu)
@@ -652,6 +659,8 @@ async def _seed_menus(session: AsyncSession) -> dict[str, str]:
         menu.legacy_form = legacy_form
         menu.parameters = parameters
         menu.is_active = True
+        if code in HOSPITAL_ONLY_MENUS:
+            menu.module = "hospital"
 
     for menu in existing.values():
         # Dynamic / user-created menus must survive reseeding.
@@ -696,6 +705,53 @@ async def _seed_role_permissions(
                 can_create=True,
                 can_update=True,
                 can_delete=True,
+            )
+        )
+
+
+async def _assign_doctor_desk_roles(session: AsyncSession) -> None:
+    """Grant Doctor Desk on the shared menu seed (core seed creates the row)."""
+    menu = (
+        await session.execute(select(Menu).where(Menu.code == "doctor_desk"))
+    ).scalar_one_or_none()
+    if not menu:
+        return
+    roles = {
+        role.role_name: role.id
+        for role in (await session.execute(select(Role))).scalars().all()
+    }
+    await _seed_doctor_desk_roles(session, roles, {"doctor_desk": menu.id})
+
+
+async def _seed_doctor_desk_roles(
+    session: AsyncSession,
+    role_map: dict[str, str],
+    menu_map: dict[str, str],
+) -> None:
+    menu_id = menu_map.get("doctor_desk")
+    if not menu_id:
+        return
+    for role_name, flags in DOCTOR_DESK_ROLE_GRANTS.items():
+        role_id = role_map.get(role_name)
+        if not role_id:
+            continue
+        existing = await session.execute(
+            select(RoleMenuPermission).where(
+                RoleMenuPermission.role_id == role_id,
+                RoleMenuPermission.menu_id == menu_id,
+            )
+        )
+        if existing.scalar_one_or_none():
+            continue
+        can_view, can_create, can_update, can_delete = flags
+        session.add(
+            RoleMenuPermission(
+                role_id=role_id,
+                menu_id=menu_id,
+                can_view=can_view,
+                can_create=can_create,
+                can_update=can_update,
+                can_delete=can_delete,
             )
         )
 

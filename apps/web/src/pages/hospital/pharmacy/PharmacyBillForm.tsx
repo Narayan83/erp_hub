@@ -87,6 +87,8 @@ type Line = {
   expiry_date: string
   tax_percent: string
   disc_percent: string
+  special_percent: string
+  cash_percent: string
   batches: Batch[]
 }
 
@@ -118,11 +120,23 @@ function isoDate(v: string | null | undefined) {
   return String(v).slice(0, 10)
 }
 
+function batchLabel(b: Batch) {
+  const exp = isoDate(b.expiry_date)
+  const expText = exp ? ` · Exp ${exp.slice(8, 10)}/${exp.slice(5, 7)}/${exp.slice(0, 4)}` : ''
+  return `${b.batch_no || 'No batch'}${expText} (${b.stock_qty})`
+}
+
 function lineAmounts(l: Line) {
   const amount = round2(n(l.quantity) * n(l.rate))
   const tax = round2((amount * n(l.tax_percent)) / 100)
   const disc = round2((amount * n(l.disc_percent)) / 100)
-  return { amount, tax, disc, net: round2(amount + tax - disc) }
+  const special = round2((amount * n(l.special_percent)) / 100)
+  const cash = round2((amount * n(l.cash_percent)) / 100)
+  return { amount, tax, disc, special, cash, net: round2(amount + tax - disc - special - cash) }
+}
+
+function pct(v: number) {
+  return Math.min(100, Math.max(0, v || 0))
 }
 
 function takenQty(lines: Line[], itemId: string, batchNo: string | null, exceptKey?: string) {
@@ -192,6 +206,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const cfg = CONFIG[kind]
   const showMoney = cfg.party !== 'ward'
   const picksBatch = !!cfg.batchPath
+  const purchaseDiscounts = kind === 'purchase'
 
   const [billDate, setBillDate] = useState(todayIso())
   const [lines, setLines] = useState<Line[]>([])
@@ -225,6 +240,8 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const [qtyIn, setQtyIn] = useState(1)
   const [rateIn, setRateIn] = useState(0)
   const [discIn, setDiscIn] = useState(0)
+  const [specialIn, setSpecialIn] = useState(0)
+  const [cashIn, setCashIn] = useState(0)
 
   const [payAmounts, setPayAmounts] = useState<Record<string, number>>({})
   const [payDocs, setPayDocs] = useState<Record<string, string>>({})
@@ -238,6 +255,8 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const qtyRef = useRef<HTMLInputElement>(null)
   const rateRef = useRef<HTMLInputElement>(null)
   const discRef = useRef<HTMLInputElement>(null)
+  const specialRef = useRef<HTMLInputElement>(null)
+  const cashRef = useRef<HTMLInputElement>(null)
   const saveRef = useRef<() => void>(() => {})
   const clearRef = useRef<() => void>(() => {})
   const busyRef = useRef(false)
@@ -290,7 +309,16 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   }, [kind])
 
   function focusBatch() {
-    return focusAndSelect(batchSelectRef.current || batchInputRef.current)
+    const select = batchSelectRef.current
+    if (!focusAndSelect(select || batchInputRef.current)) return false
+    if (select && select.options.length > 1) {
+      try {
+        select.showPicker()
+      } catch {
+        /* the browser blocks the picker without a recent key press; focus is enough */
+      }
+    }
+    return true
   }
 
   function clearEntry(nextDisc = billDisc) {
@@ -303,6 +331,8 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     setQtyIn(1)
     setRateIn(0)
     setDiscIn(nextDisc)
+    setSpecialIn(0)
+    setCashIn(0)
   }
 
   function resetBill() {
@@ -503,6 +533,8 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       expiry_date: expiry,
       tax_percent: '0',
       disc_percent: showMoney ? String(discIn || 0) : '0',
+      special_percent: purchaseDiscounts ? String(specialIn || 0) : '0',
+      cash_percent: purchaseDiscounts ? String(cashIn || 0) : '0',
       batches: batches.map((b) => ({ ...b })),
     }
     setLines((prev) => [...prev, line])
@@ -552,9 +584,11 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const totals = useMemo(() => {
     const exact = lines.reduce((sum, line) => sum + lineAmounts(line).net, 0)
     const tax = lines.reduce((sum, line) => sum + lineAmounts(line).tax, 0)
-    const gross = lines.reduce((sum, line) => sum + lineAmounts(line).amount - lineAmounts(line).disc, 0)
+    const special = lines.reduce((sum, line) => sum + lineAmounts(line).special, 0)
+    const cash = lines.reduce((sum, line) => sum + lineAmounts(line).cash, 0)
+    const gross = lines.reduce((sum, line) => sum + lineAmounts(line).amount - lineAmounts(line).disc, 0) - special - cash
     const net = showMoney ? Math.round(exact) : exact
-    return { gross, tax, roundOff: net - exact, net }
+    return { gross, tax, special, cash, roundOff: net - exact, net }
   }, [lines, showMoney])
 
   useEffect(() => {
@@ -576,6 +610,9 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       expiry_date: l.expiry_date || null,
       tax_percent: showMoney ? n(l.tax_percent) : 0,
       line_discount_percent: showMoney ? n(l.disc_percent) : 0,
+      ...(purchaseDiscounts
+        ? { special_discount_percent: n(l.special_percent), cash_discount_percent: n(l.cash_percent) }
+        : {}),
     }
   }
 
@@ -720,9 +757,11 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       ? (batches.find((b) => (b.batch_no || '') === batchNo)?.stock_qty ?? 0)
       : current.stock_qty
 
-  const columns = showMoney
-    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Tax%', 'Amount']
-    : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount']
+  const columns = !showMoney
+    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount']
+    : purchaseDiscounts
+      ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Spl Disc%', 'Cash Disc%', 'Tax%', 'Amount']
+      : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Tax%', 'Amount']
 
   return (
     <div className={cfg.party === 'patient' ? 'med-bill' : 'med-bill no-pay'}>
@@ -904,8 +943,9 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
           placeholder="Code or name → Enter"
           onSelect={(hit) => void takeItem(hit)}
           onEnter={() => {
-            if (current) focusAndSelect(nameRef.current)
-            else void resolveQuery(entryText)
+            if (current) {
+              if (!(picksBatch && focusBatch())) focusAndSelect(nameRef.current)
+            } else void resolveQuery(entryText)
           }}
         />
         <span className="mb-label">Product</span>
@@ -945,7 +985,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
           >
             {batches.map((b, i) => (
               <option key={`${b.batch_no || ''}-${i}`} value={b.batch_no || ''}>
-                {(b.batch_no || 'No batch') + ` (${b.stock_qty})`}
+                {batchLabel(b)}
               </option>
             ))}
           </select>
@@ -1035,6 +1075,48 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
+                  if (!(purchaseDiscounts && focusAndSelect(specialRef.current))) addCurrent()
+                }
+              }}
+            />
+          </>
+        )}
+        {purchaseDiscounts && (
+          <>
+            <span className="mb-label">Spl Disc%</span>
+            <input
+              ref={specialRef}
+              className="mb-input mb-narrow"
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={specialIn}
+              disabled={!ready}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setSpecialIn(pct(Number(e.target.value)))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (!focusAndSelect(cashRef.current)) addCurrent()
+                }
+              }}
+            />
+            <span className="mb-label">Cash Disc%</span>
+            <input
+              ref={cashRef}
+              className="mb-input mb-narrow"
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={cashIn}
+              disabled={!ready}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setCashIn(pct(Number(e.target.value)))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
                   addCurrent()
                 }
               }}
@@ -1042,6 +1124,9 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
           </>
         )}
         {entryStock !== null && <span className="mb-hint">Stock {entryStock}</span>}
+        {kind === 'sale' && current && !batches.length && (
+          <span className="mb-hint">No batch in stock from purchase bills</span>
+        )}
         <button type="button" className="mb-btn mb-btn-primary" disabled={!ready} onClick={addCurrent}>
           Add
         </button>
@@ -1071,7 +1156,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
                           <select value={l.batch_no} onChange={(e) => pickLineBatch(l, e.target.value)}>
                             {l.batches.map((b, bi) => (
                               <option key={`${b.batch_no || ''}-${bi}`} value={b.batch_no || ''}>
-                                {(b.batch_no || 'No batch') + ` (${b.stock_qty})`}
+                                {batchLabel(b)}
                               </option>
                             ))}
                           </select>
@@ -1098,6 +1183,22 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
                           <EditableNum
                             value={n(l.disc_percent)}
                             onCommit={(value) => patchLine(l.key, { disc_percent: String(Math.min(100, Math.max(0, value))) })}
+                          />
+                        </td>
+                      )}
+                      {purchaseDiscounts && (
+                        <td>
+                          <EditableNum
+                            value={n(l.special_percent)}
+                            onCommit={(value) => patchLine(l.key, { special_percent: String(pct(value)) })}
+                          />
+                        </td>
+                      )}
+                      {purchaseDiscounts && (
+                        <td>
+                          <EditableNum
+                            value={n(l.cash_percent)}
+                            onCommit={(value) => patchLine(l.key, { cash_percent: String(pct(value)) })}
                           />
                         </td>
                       )}
@@ -1129,6 +1230,8 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
             </button>
             <div className="mb-chips">
               <span className="mb-chip">Gross: {fmtMoney(totals.gross)}</span>
+              {purchaseDiscounts && <span className="mb-chip">Spl Disc: {fmtMoney(totals.special)}</span>}
+              {purchaseDiscounts && <span className="mb-chip">Cash Disc: {fmtMoney(totals.cash)}</span>}
               {showMoney && <span className="mb-chip">Tax: {fmtMoney(totals.tax)}</span>}
               {showMoney && <span className="mb-chip">Round: {fmtMoney(totals.roundOff)}</span>}
               <span className="mb-chip net">Net: {fmtMoney(totals.net)}</span>

@@ -592,3 +592,69 @@ select.hms-field.hms-age-unit {
 .hms-pay-foot .bal.settled {
   color: #15803d;
 }
+.hms-records-modal {
+  width: min(1100px, 96vw);
+  max-height: 92vh;
+}
+.hms-record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.hms-record-card {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  padding: 4px;
+  font-size: 11px;
+}
+.hms-record-card img,
+.hms-record-fallback {
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+  background: #f8fafc;
+  cursor: pointer;
+  border: 0;
+}
+.hms-record-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.hms-source-badge {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #e2e8f0;
+}
+.hms-source-badge.pad {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.hms-pad-canvas {
+  width: 100%;
+  height: 520px;
+  background: #fff;
+  border: 1px solid #94a3b8;
+  touch-action: none;
+  cursor: crosshair;
+}
+.hms-lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.hms-lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  background: #fff;
+}

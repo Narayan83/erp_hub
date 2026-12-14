@@ -34,3 +34,12 @@ async def update_user_type(
     session: AsyncSession = Depends(get_session),
 ):
     return await UserTypeService(session).update_user_type(user_type_id, data)
+
+
+@router.delete("/{user_type_id}", response_model=UserTypeRead)
+async def delete_user_type(
+    user_type_id: str,
+    _: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await UserTypeService(session).delete_user_type(user_type_id)

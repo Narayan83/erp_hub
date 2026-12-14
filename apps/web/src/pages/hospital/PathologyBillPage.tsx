@@ -27,7 +27,7 @@ type PathologyBillDetail = {
   id: string
   bill_no: string
   bill_date: string
-  patient_id: string
+  patient_id?: string | null
   patient_no?: string | null
   patient_name?: string | null
   doctor_id?: string | null
@@ -75,6 +75,8 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
+  const [guestName, setGuestName] = useState('')
+  const [patientIdRequired, setPatientIdRequired] = useState(true)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
@@ -120,6 +122,13 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   const payingCash = isCash && (!cashMode || !paymentModeId || paymentModeId === cashMode.id)
   const cashAmount = payingCash ? net : 0
   const receivable = isCash ? 0 : net
+
+  useEffect(() => {
+    void api
+      .get<{ pathology_patient_id_required?: boolean }>('/hospital/hospital-profile')
+      .then((profile) => setPatientIdRequired(profile.pathology_patient_id_required !== false))
+      .catch(() => setPatientIdRequired(true))
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -206,6 +215,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   async function selectPatient(p: Patient) {
     setPatient(p)
     setPatientNo(p.patient_no)
+    setGuestName('')
     try {
       const dep = await api.get<{ balance: number | string }>('/hospital/cashbook/patient-deposit', {
         patient_id: p.id,
@@ -291,8 +301,15 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     setAdjustAdvance(money(bill.adjust_advance))
     setRemarks(bill.remarks || '')
     setCancelReason('')
-    setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
-    setPatientNo(bill.patient_no || '')
+    if (bill.patient_id) {
+      setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
+      setPatientNo(bill.patient_no || '')
+      setGuestName('')
+    } else {
+      setPatient(null)
+      setPatientNo('')
+      setGuestName(bill.patient_name || '')
+    }
     setLines(
       (bill.lines || []).map((l) => ({
         key: uid('line'),
@@ -304,10 +321,14 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
         rate: money(l.rate),
       })),
     )
-    void api
-      .get<{ balance: number | string }>('/hospital/cashbook/patient-deposit', { patient_id: bill.patient_id })
-      .then((d) => setDeposit(money(d.balance)))
-      .catch(() => setDeposit(0))
+    if (bill.patient_id) {
+      void api
+        .get<{ balance: number | string }>('/hospital/cashbook/patient-deposit', { patient_id: bill.patient_id })
+        .then((d) => setDeposit(money(d.balance)))
+        .catch(() => setDeposit(0))
+    } else {
+      setDeposit(0)
+    }
     setStatus(`Loaded bill ${bill.bill_no}`)
   }
 
@@ -350,6 +371,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     setLines([])
     setPatient(null)
     setPatientNo('')
+    setGuestName('')
     setDeposit(0)
     setError(null)
     setStatus('Cleared')
@@ -361,6 +383,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
       JSON.stringify({
         patient,
         patientNo,
+        guestName,
         billDate,
         sampleNo,
         sampleDate,
@@ -388,6 +411,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
       const h = JSON.parse(raw)
       setPatient(h.patient)
       setPatientNo(h.patientNo || '')
+      setGuestName(h.guestName || '')
       setBillDate(h.billDate || todayIso())
       setSampleNo(h.sampleNo || '')
       setSampleDate(h.sampleDate || todayIso())
@@ -420,7 +444,11 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   async function onSubmit(e?: FormEvent) {
     e?.preventDefault()
     setError(null)
-    if (!patient) return setError('Select patient')
+    const typedName = guestName.trim()
+    if (!modify) {
+      if (patientIdRequired && !patient?.id) return setError('Select patient')
+      if (!patient?.id && !typedName) return setError('Enter patient name')
+    }
     if (!lines.length) return setError('Add at least one test/service line')
 
     const payload = {
@@ -453,7 +481,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
       } else {
         saved = await api.post<PathologyBillDetail>('/hospital/pathology-bills', {
           ...payload,
-          patient_id: patient.id,
+          ...(patient?.id ? { patient_id: patient.id } : { walk_in_name: typedName }),
         })
       }
       setBillId(saved.id)
@@ -591,14 +619,21 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
                   className="hms-field"
                   value={patientNo}
                   readOnly={modify || readOnlyLookup}
-                  onChange={(e) => setPatientNo(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setPatientNo(value)
+                    if (patient && value.trim().toLowerCase() !== patient.patient_no.toLowerCase()) {
+                      setPatient(null)
+                      setDeposit(0)
+                    }
+                  }}
                   onBlur={() => void findPatient()}
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter') return
                     e.preventDefault()
                     void findPatient()
                   }}
-                  placeholder="Patient No"
+                  placeholder={patientIdRequired ? 'Patient No' : 'Optional'}
                 />
                 {!modify && !readOnlyLookup && (
                   <button className="hms-btn" type="button" onClick={() => void findPatient()}>
@@ -609,8 +644,17 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
             </div>
             <div className="hms-form-row">
               <label>Patient Name</label>
-              <input className="hms-field" readOnly value={patient?.full_name || ''} />
+              <input
+                className="hms-field"
+                readOnly={patientIdRequired || Boolean(patient) || modify || readOnlyLookup}
+                value={patient?.full_name || guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder={patientIdRequired ? '' : 'Type name to bill without a patient ID'}
+              />
             </div>
+            {!patientIdRequired && !modify && !readOnlyLookup && (
+              <div className="hint">Patient ID is optional. Enter a name and save the bill.</div>
+            )}
             <div className="hms-form-row">
               <label>Mobile</label>
               <input className="hms-field" readOnly value={patient?.mobile || patient?.phone || ''} />

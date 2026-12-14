@@ -40,6 +40,7 @@ import { UserCashTransactionReportPage } from './pages/hospital/reports/UserCash
 import { CancellationBillReportPage } from './pages/hospital/reports/CancellationBillReportPage'
 import { ModificationBillReportPage } from './pages/hospital/reports/ModificationBillReportPage'
 import { UserManagementPage } from './pages/core/UserManagementPage'
+import { HospitalUserMasterPage } from './pages/hospital/users/HospitalUserMasterPage'
 import { UserTypePage } from './pages/hospital/users/UserTypePage'
 import { RoleManagementPage } from './pages/hospital/users/RoleManagementPage'
 import { RoleMenuPermissionsPage } from './pages/hospital/users/RoleMenuPermissionsPage'
@@ -62,6 +63,7 @@ import { SingleServiceOpdSetupPage } from './pages/hospital/masters/SingleServic
 import { ShortBillMasterPage } from './pages/hospital/masters/ShortBillMasterPage'
 import { LetterMasterPage } from './pages/hospital/masters/LetterMasterPage'
 import { SchemeMasterPage } from './pages/hospital/masters/SchemeMasterPage'
+import { DoctorDeskPage } from './pages/hospital/medical_records/DoctorDeskPage'
 import { PatientHistoryOpdPage } from './pages/hospital/medical_records/PatientHistoryOpdPage'
 import { PatientHistorySearchPage } from './pages/hospital/medical_records/PatientHistorySearchPage'
 import { PharmacyPartyMasterPage } from './pages/hospital/pharmacy/PharmacyPartyMasterPage'
@@ -252,6 +254,7 @@ const PAGES: Record<string, () => ReactNode> = {
   payment_mode_entry: () => <PaymentModeEntryPage />,
 
   // Medical records / scanning
+  doctor_desk: () => <DoctorDeskPage />,
   patient_history_opd: () => <PatientHistoryOpdPage />,
   patient_history_search: () => <PatientHistorySearchPage />,
   scanning_patient_documents: () => (
@@ -323,6 +326,9 @@ export function renderMenuPage(code: string, product = '') {
         note="This screen is not part of the current product."
       />
     )
+  }
+  if (product === 'hospital' && code === 'user_addition_modification') {
+    return <HospitalUserMasterPage />
   }
   const render = PAGES[code]
   if (render) return render()

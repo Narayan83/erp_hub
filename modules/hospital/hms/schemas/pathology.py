@@ -192,7 +192,7 @@ class PathologyOrderRead(ORMModel):
     id: str
     bill_id: str
     bill_no: str | None = None
-    patient_id: str
+    patient_id: str | None = None
     patient_no: str | None = None
     patient_name: str | None = None
     order_date: date

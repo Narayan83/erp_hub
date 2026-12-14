@@ -28,6 +28,22 @@ class UserRepository(BaseRepository[User]):
         result = await self.session.execute(self._base_query().where(User.email == email))
         return result.scalar_one_or_none()
 
+    async def get_by_username(self, username: str) -> User | None:
+        result = await self.session.execute(self._base_query().where(User.username == username))
+        return result.scalar_one_or_none()
+
+    async def active_user_for_doctor(
+        self,
+        doctor_id: str,
+        *,
+        exclude_user_id: str | None = None,
+    ) -> User | None:
+        query = self._base_query().where(User.doctor_id == doctor_id, User.is_active.is_(True))
+        if exclude_user_id:
+            query = query.where(User.id != exclude_user_id)
+        result = await self.session.execute(query.limit(1))
+        return result.scalar_one_or_none()
+
     async def get_with_roles(self, user_id: str) -> User | None:
         result = await self.session.execute(self._base_query().where(User.id == user_id))
         return result.scalar_one_or_none()
@@ -41,6 +57,7 @@ class UserRepository(BaseRepository[User]):
 
     async def create(self, data: UserCreate) -> User:
         user = User(
+            username=(data.username or None),
             email=data.email.lower(),
             hashed_password=get_password_hash(data.password),
             full_name=data.full_name,

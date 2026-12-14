@@ -206,6 +206,140 @@ END $$;
 """
 
 
+_PATHOLOGY_WALKIN_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'hospital_profile'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.hospital_profile ADD COLUMN IF NOT EXISTS pathology_patient_id_required BOOLEAN NOT NULL DEFAULT TRUE',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pathology_bills'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pathology_bills ADD COLUMN IF NOT EXISTS walk_in_name VARCHAR(200)',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pathology_bills ALTER COLUMN patient_id DROP NOT NULL',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pathology_orders'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pathology_orders ALTER COLUMN patient_id DROP NOT NULL',
+        sch
+      );
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
+_PATIENT_DOCUMENT_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'patient_documents'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS source VARCHAR(10) NOT NULL DEFAULT ''SCAN''',
+        sch
+      );
+      EXECUTE format('ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS doctor_id UUID', sch);
+      EXECUTE format('ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS opd_bill_id UUID', sch);
+      EXECUTE format(
+        'ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS single_service_bill_id UUID',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS entered_by_user_id UUID',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.patient_documents ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()',
+        sch
+      );
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
+_PHARMACY_PURCHASE_DISCOUNT_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_purchase_bills'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bills ADD COLUMN IF NOT EXISTS special_discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bills ADD COLUMN IF NOT EXISTS cash_discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_purchase_bill_lines'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bill_lines ADD COLUMN IF NOT EXISTS special_discount_percent NUMERIC(6, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bill_lines ADD COLUMN IF NOT EXISTS special_discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bill_lines ADD COLUMN IF NOT EXISTS cash_discount_percent NUMERIC(6, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bill_lines ADD COLUMN IF NOT EXISTS cash_discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
 async def ensure_hospital_columns(conn: AsyncConnection) -> None:
     await conn.execute(text(_SQL))
     await conn.execute(text(_GUARDIAN_SQL))
+    await conn.execute(text(_PATHOLOGY_WALKIN_SQL))
+    await conn.execute(text(_PATIENT_DOCUMENT_SQL))
+    await conn.execute(text(_PHARMACY_PURCHASE_DISCOUNT_SQL))

@@ -1,1 +1,1 @@
-export { UserManagementPage as UserMasterPage } from '../../core/UserManagementPage'
+export { HospitalUserMasterPage as UserMasterPage } from './HospitalUserMasterPage'

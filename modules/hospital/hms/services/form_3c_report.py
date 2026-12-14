@@ -202,18 +202,13 @@ class Form3CReportService:
         seen_bills: set[str] = set()
         for bill, line in result.all():
             seen_bills.add(bill.id)
-            patient = bill.patient
             rows.append(
                 Form3CReportRow(
                     serial_no=0,
                     bill_date=bill.bill_date,
                     bill_no=bill.bill_no,
                     payment_mode=self._payment_mode_label(bill),
-                    patient_name=self._patient_name(
-                        [patient.first_name, patient.middle_name, patient.last_name]
-                        if patient
-                        else []
-                    ),
+                    patient_name=bill.display_patient_name(),
                     service_name=line.service_name,
                     total_amount=Decimal(str(line.amount)),
                 )
@@ -233,18 +228,13 @@ class Form3CReportService:
         for bill in fallback_result.scalars().all():
             if bill.id in seen_bills:
                 continue
-            patient = bill.patient
             rows.append(
                 Form3CReportRow(
                     serial_no=0,
                     bill_date=bill.bill_date,
                     bill_no=bill.bill_no,
                     payment_mode=self._payment_mode_label(bill),
-                    patient_name=self._patient_name(
-                        [patient.first_name, patient.middle_name, patient.last_name]
-                        if patient
-                        else []
-                    ),
+                    patient_name=bill.display_patient_name(),
                     service_name="Bill Total",
                     total_amount=Decimal(str(bill.net_amount)),
                 )

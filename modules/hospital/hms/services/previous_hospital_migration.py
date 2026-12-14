@@ -342,6 +342,37 @@ def _insert_order(tables: list[str], fks: list[dict[str, Any]]) -> list[str]:
     return ordered
 
 
+def _required_dependents(
+    selected: set[str],
+    target: dict[str, str],
+    fks: list[dict[str, Any]],
+) -> list[str]:
+    """Unselected tables that must be emptied before a replace.
+
+    Included when a required foreign key, directly or through other required
+    links, points at a table being replaced. Order is children first.
+    Nullable links are left for the caller to clear instead of deleting the row.
+    """
+    clear: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for fk in fks:
+            child = str(fk["table_name"])
+            parent = str(fk["foreign_table"])
+            if child in selected or child == parent or child not in target:
+                continue
+            if not fk["not_null"]:
+                continue
+            if parent in selected or parent in clear:
+                if child not in clear:
+                    clear.add(child)
+                    changed = True
+    if not clear:
+        return []
+    return list(reversed(_insert_order(sorted(clear), fks)))
+
+
 async def _load_ids(session: AsyncSession, schema: str, table: str) -> set[str]:
     result = await session.execute(text(f"SELECT id FROM {_q(schema)}.{_q(table)}"))
     return {str(row[0]) for row in result.all()}
@@ -360,12 +391,10 @@ async def _null_external_fks(
             continue
         if child not in target:
             continue
-        column = str(fk["column_name"])
         if fk["not_null"]:
-            raise ValueError(
-                f"Also select {_label(child)}. It references {_label(parent)}, "
-                f"so {_label(parent)} cannot be replaced on its own."
-            )
+            # Required children are deleted with the replaced tables.
+            continue
+        column = str(fk["column_name"])
         await session.execute(
             text(
                 f"UPDATE {_q(target[child])}.{_q(child)} "
@@ -1148,12 +1177,23 @@ async def run_migration(
                     "total": 0,
                 },
             )
-            await _null_external_fks(app_session, set(order), target, fks)
             selected_set = set(order)
+            # Tables such as patient_registrations exist only in this database.
+            # They cannot be ticked in the list, but a required link to a
+            # replaced table means their rows cannot be kept.
+            extra = _required_dependents(selected_set, target, fks)
+            if extra:
+                _logger.info(
+                    "Clearing tables that reference replaced rows and are not in the previous database: %s",
+                    ", ".join(extra),
+                )
+            wipe = [*order, *[name for name in extra if name not in selected_set]]
+            delete_order = list(reversed(_insert_order(wipe, fks)))
+            await _null_external_fks(app_session, set(delete_order), target, fks)
             for fk in fks:
                 child = str(fk["table_name"])
                 parent = str(fk["foreign_table"])
-                if child in selected_set and parent == child:
+                if child in delete_order and parent == child:
                     column = str(fk["column_name"])
                     await app_session.execute(
                         text(
@@ -1161,7 +1201,7 @@ async def run_migration(
                             f"SET {_q(column)} = NULL WHERE {_q(column)} IS NOT NULL"
                         )
                     )
-            for index, name in enumerate(reversed(order), start=1):
+            for index, name in enumerate(delete_order, start=1):
                 await _emit(
                     progress,
                     {
@@ -1170,7 +1210,7 @@ async def run_migration(
                         "message": f"Clearing {_label(name)}…",
                         "label": _label(name),
                         "table_index": index,
-                        "table_total": len(order),
+                        "table_total": len(delete_order),
                         "processed": 0,
                         "total": 0,
                     },

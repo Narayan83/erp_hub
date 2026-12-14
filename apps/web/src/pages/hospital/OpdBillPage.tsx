@@ -5,6 +5,7 @@ import { HospitalPrintPreview, opdBillPrintJob, type HospitalPrintJob } from './
 import { openHospitalReport } from './billing/report'
 import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
+import { PatientRecordsDialog } from './medical_records/PatientRecordsViewer'
 import { readRememberedPatient } from './shared/rememberedPatient'
 import {
   BillLine,
@@ -34,6 +35,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
+  const [recordsOpen, setRecordsOpen] = useState(false)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
@@ -464,6 +466,12 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
               <label>Mobile</label>
               <input className="hms-field" readOnly value={patient?.mobile || patient?.phone || ''} />
             </div>
+            <div className="hms-form-row">
+              <label>Records</label>
+              <button className="hms-btn" type="button" onClick={() => setRecordsOpen(true)}>
+                Patient Records
+              </button>
+            </div>
             {!modify && (
               <div className="hms-form-row">
                 <label>Casesheet</label>
@@ -844,6 +852,13 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
       </ResizableBillSplit>
       <input className="hms-status" readOnly value={status} />
       {printJob ? <HospitalPrintPreview job={printJob} onClose={() => setPrintJob(null)} /> : null}
+      <PatientRecordsDialog
+        open={recordsOpen}
+        onClose={() => setRecordsOpen(false)}
+        patientId={patient?.id}
+        patientNo={patient?.patient_no}
+        patientName={patient?.full_name}
+      />
     </div>
   )
 }

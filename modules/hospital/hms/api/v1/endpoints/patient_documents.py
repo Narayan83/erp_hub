@@ -1,4 +1,4 @@
-from pathlib import Path
+from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, Response
@@ -8,8 +8,12 @@ from modules.hospital.hms.api.deps import get_current_user, get_session
 from modules.hospital.hms.models.user import User
 from modules.hospital.hms.schemas.patient_document import PatientDocumentCreate, PatientDocumentRead, PatientDocumentViewRead
 from modules.hospital.hms.schemas.scanner import ScannerDeviceRead, ScannerScanRequest
+from modules.hospital.hms.services.doctor_scope import is_doctor_login, linked_doctor_id
 from modules.hospital.hms.services.patient_document import PatientDocumentService
-from modules.hospital.hms.services.patient_document_files import resolve_patient_document_file
+from modules.hospital.hms.services.patient_document_files import (
+    patient_document_media_type,
+    resolve_patient_document_file,
+)
 from modules.hospital.hms.services.scanner import (
     ScannerError,
     ScannerNotFound,
@@ -21,28 +25,32 @@ from modules.hospital.hms.services.scanner import (
 router = APIRouter()
 
 
-def _effective_doctor_id(user: User, doctor_id: str | None) -> str | None:
-    if user.user_type and user.user_type.maps_to_doctor:
-        return user.doctor_id
-    return doctor_id
+def _optional_id(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None
 
 
 @router.get("", response_model=list[PatientDocumentRead])
 async def list_patient_documents(
     patient_id: str = Query(...),
     doctor_id: str | None = Query(None),
+    source: str | None = Query(None, pattern="^(SCAN|PAD)$"),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    effective_doctor = _effective_doctor_id(current_user, doctor_id)
-    if current_user.user_type and current_user.user_type.maps_to_doctor and not effective_doctor:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Doctor login is not linked to a doctor profile",
-        )
+    # Doctor logins are scoped to their own doctor_id; the query value is ignored.
+    linked = linked_doctor_id(current_user)
+    effective_doctor = linked if is_doctor_login(current_user) else doctor_id
     return await PatientDocumentService(session).list_documents(
         patient_id=patient_id,
         doctor_id=effective_doctor,
+        source=source,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 
@@ -55,6 +63,10 @@ async def upload_patient_document(
     remarks: str | None = Form(None),
     page_count: int = Form(1),
     original_name: str | None = Form(None),
+    source: str | None = Form(None),
+    doctor_id: str | None = Form(None),
+    opd_bill_id: str | None = Form(None),
+    single_service_bill_id: str | None = Form(None),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -71,6 +83,10 @@ async def upload_patient_document(
         remarks=remarks,
         page_count=page_count,
         original_name=original_name,
+        source=(source or "SCAN").strip().upper() or "SCAN",
+        doctor_id=_optional_id(doctor_id),
+        opd_bill_id=_optional_id(opd_bill_id),
+        single_service_bill_id=_optional_id(single_service_bill_id),
     )
     return await PatientDocumentService(session).upload_document(
         data=data,
@@ -138,7 +154,8 @@ async def get_patient_document(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    effective_doctor = _effective_doctor_id(current_user, doctor_id)
+    linked = linked_doctor_id(current_user)
+    effective_doctor = linked if is_doctor_login(current_user) else doctor_id
     return await PatientDocumentService(session).get_document(
         document_id,
         doctor_id=effective_doctor,
@@ -158,10 +175,8 @@ async def download_patient_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"File not found on disk ({doc.original_name or doc.file_path})",
         )
-    filename = doc.original_name or Path(doc.file_path).name
-    if not filename.lower().endswith(".pdf"):
-        filename = f"{Path(filename).stem}.pdf"
-    return FileResponse(file_path, media_type="application/pdf", filename=filename)
+    media_type, filename = patient_document_media_type(doc.file_path, doc.original_name)
+    return FileResponse(file_path, media_type=media_type, filename=filename)
 
 
 @router.post("/{document_id}/view", response_model=PatientDocumentViewRead)

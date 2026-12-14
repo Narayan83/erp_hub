@@ -12,6 +12,7 @@ from modules.hospital.hms.models.pathology_bill import PathologyBill, PathologyB
 from modules.hospital.hms.models.pathology_service_member import PathologyServiceMember
 from modules.hospital.hms.models.pathology_unit import PathologyUnit
 from modules.hospital.hms.models.service_group import ServiceGroup
+from modules.hospital.hms.repositories.hospital_profile import HospitalProfileRepository
 from modules.hospital.hms.repositories.pathology_bill import PathologyBillRepository
 from modules.hospital.hms.repositories.pathology_masters import (
     PathologyNormalRangeRepository,
@@ -231,6 +232,8 @@ class PathologyBillService:
             patient_name = " ".join(p for p in parts if p)
             patient_gender = bill.patient.gender
             patient_age = _patient_age_label(bill.patient)
+        elif (bill.walk_in_name or "").strip():
+            patient_name = bill.walk_in_name.strip()
         read = PathologyBillRead.model_validate(bill)
         active_lines = [line for line in bill.lines if line.is_active]
         order_status = None
@@ -303,15 +306,33 @@ class PathologyBillService:
             )
         return items
 
+    async def _resolve_bill_patient(self, data: PathologyBillCreate) -> tuple[str | None, str | None]:
+        """Return (patient_id, walk_in_name). One of them is set.
+
+        Patient ID stays mandatory unless Settings turns that requirement off.
+        """
+        patient_id = (data.patient_id or "").strip() or None
+        walk_in_name = (data.walk_in_name or "").strip() or None
+        profile = await HospitalProfileRepository(self.session).get_or_create_default()
+        required = bool(getattr(profile, "pathology_patient_id_required", True))
+        if patient_id:
+            patient = await self.patient_repo.get_by_id(patient_id)
+            if not patient or not patient.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Patient not found")
+            return patient_id, None
+        if required:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Patient is required")
+        if not walk_in_name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a patient name")
+        return None, walk_in_name[:200]
+
     async def create_bill(self, data: PathologyBillCreate, *, entered_by_user_id: str | None = None) -> PathologyBillRead:
         if not data.lines:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="At least one test/service line is required",
             )
-        patient = await self.patient_repo.get_by_id(data.patient_id)
-        if not patient or not patient.is_active:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Patient not found")
+        patient_id, walk_in_name = await self._resolve_bill_patient(data)
 
         bill_no = await self.number_svc.generate_pathology_bill_no()
         bill_date = data.bill_date or date.today()
@@ -324,7 +345,8 @@ class PathologyBillService:
         bill = PathologyBill(
             bill_no=bill_no,
             bill_date=bill_date,
-            patient_id=data.patient_id,
+            patient_id=patient_id,
+            walk_in_name=walk_in_name,
             doctor_id=data.doctor_id,
             referring_doctor=data.referring_doctor,
             payment_mode_id=data.payment_mode_id,
@@ -347,7 +369,7 @@ class PathologyBillService:
 
         await PathologyOrderService(self.session).create_order_for_bill(
             bill_id=bill.id,
-            patient_id=data.patient_id,
+            patient_id=patient_id,
             order_date=bill_date,
             sample_date=data.sample_date or bill_date,
             sample_no=data.sample_no,
@@ -592,9 +614,10 @@ class PathologyBillService:
             stmt = stmt.where(PathologyBill.bill_date == bill_date)
         if search:
             term = f"%{search.strip()}%"
-            stmt = stmt.join(PathologyBill.patient).where(
+            stmt = stmt.outerjoin(Patient, PathologyBill.patient_id == Patient.id).where(
                 or_(
                     PathologyBill.bill_no.ilike(term),
+                    PathologyBill.walk_in_name.ilike(term),
                     Patient.patient_no.ilike(term),
                     Patient.first_name.ilike(term),
                     Patient.last_name.ilike(term),

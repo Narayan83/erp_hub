@@ -32,9 +32,25 @@ class PatientDocument(Base, TimestampMixin):
     document_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # SCAN = document scan page. PAD = doctor writing pad. Existing rows are scans.
+    source: Mapped[str] = mapped_column(String(10), nullable=False, default="SCAN", index=True)
+    doctor_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("doctors.id"), nullable=True, index=True
+    )
+    opd_bill_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("opd_bills.id"), nullable=True
+    )
+    single_service_bill_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("single_service_opd_bills.id"), nullable=True
+    )
+    entered_by_user_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("users.id"), nullable=True
+    )
 
     patient: Mapped["Patient"] = relationship("Patient")
-    scanned_by: Mapped["User | None"] = relationship("User")
+    scanned_by: Mapped["User | None"] = relationship("User", foreign_keys=[scanned_by_user_id])
+    entered_by: Mapped["User | None"] = relationship("User", foreign_keys=[entered_by_user_id])
+    doctor: Mapped["Doctor | None"] = relationship("Doctor", foreign_keys=[doctor_id])
     views: Mapped[list["PatientDocumentView"]] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",

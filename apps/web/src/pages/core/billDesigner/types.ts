@@ -144,6 +144,8 @@ export type Selection =
   | { kind: 'field'; band: BandId; id: string }
   | { kind: 'shape'; id: string }
 
+export type FieldSel = Extract<Selection, { kind: 'field' }>
+
 /** x, y, width, height in page millimetres. */
 export type Box = [number, number, number, number]
 

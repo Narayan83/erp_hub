@@ -492,7 +492,7 @@ class PathologyOrderService:
         self,
         *,
         bill_id: str,
-        patient_id: str,
+        patient_id: str | None,
         order_date: date,
         sample_date: date | None,
         sample_no: str | None,
@@ -501,9 +501,11 @@ class PathologyOrderService:
         bill = await self.bill_repo.get_lines_only(bill_id)
         if not bill:
             raise HTTPException(status_code=404, detail="Bill not found")
-        patient = await self.patient_repo.get_by_id(patient_id)
-        if not patient:
-            raise HTTPException(status_code=404, detail="Patient not found")
+        patient = None
+        if patient_id:
+            patient = await self.patient_repo.get_by_id(patient_id)
+            if not patient:
+                raise HTTPException(status_code=404, detail="Patient not found")
 
         order = PathologyOrder(
             bill_id=bill_id,
@@ -582,7 +584,11 @@ class PathologyOrderService:
             if mappings:
                 for mapping in mappings:
                     param = mapping.parameter
-                    rng = await self.range_repo.find_for_patient(param.id, patient)
+                    rng = (
+                        await self.range_repo.find_for_patient(param.id, patient)
+                        if patient is not None
+                        else None
+                    )
                     unit_id = param.unit_id or (rng.unit_id if rng else None)
                     unit_name = await self._safe_unit_name(param, rng)
                     ref_text = (
@@ -614,7 +620,11 @@ class PathologyOrderService:
             # members share the test's code), else fall back to a text result.
             param = await self.param_repo.get_by_code(line.service_code)
             if param:
-                rng = await self.range_repo.find_for_patient(param.id, patient)
+                rng = (
+                    await self.range_repo.find_for_patient(param.id, patient)
+                    if patient is not None
+                    else None
+                )
                 unit_id = param.unit_id or (rng.unit_id if rng else None)
                 unit_name = await self._safe_unit_name(param, rng)
                 ref_text = line.reference_range_text or format_range_text(rng, unit_name)
@@ -871,6 +881,8 @@ class PathologyOrderService:
             patient_no = order.patient.patient_no
             parts = [order.patient.first_name, order.patient.middle_name, order.patient.last_name]
             patient_name = " ".join(p for p in parts if p)
+        elif order.bill and (order.bill.walk_in_name or "").strip():
+            patient_name = order.bill.walk_in_name.strip()
         read = PathologyOrderRead.model_validate(order)
         panel_group_order = self._panel_group_order_map(order.bill)
         active_results = self._sorted_results(order.results or [], panel_group_order)
@@ -963,7 +975,11 @@ class PathologyOrderService:
             if line is not None:
                 row.sort_order = int(getattr(line, "sort_order", 0) or 0)
             if value:
-                rng = await self.range_repo.find_for_patient(row.parameter_id, patient)
+                rng = (
+                    await self.range_repo.find_for_patient(row.parameter_id, patient)
+                    if patient is not None
+                    else None
+                )
                 if row.parameter and row.parameter.data_type == "numeric":
                     try:
                         numeric = Decimal(value)
@@ -1023,6 +1039,8 @@ class PathologyOrderService:
                 patient_no = order.patient.patient_no
                 parts = [order.patient.first_name, order.patient.middle_name, order.patient.last_name]
                 patient_name = " ".join(p for p in parts if p)
+            elif (bill.walk_in_name or "").strip():
+                patient_name = bill.walk_in_name.strip()
             active_results = [r for r in (order.results or []) if r.is_active]
             pending = len(
                 [r for r in active_results if (r.status or "") == "pending" or not r.result_value]

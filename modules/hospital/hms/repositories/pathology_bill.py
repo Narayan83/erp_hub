@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -80,9 +80,14 @@ class PathologyBillRepository(BaseRepository[PathologyBill]):
             stmt = stmt.where(PathologyBill.bill_date == bill_date)
         if search:
             term = f"%{search.strip()}%"
-            stmt = stmt.join(PathologyBill.patient).where(
-                PathologyBill.bill_no.ilike(term)
-                | PathologyBill.patient.has(patient_no=search.strip())
+            stmt = stmt.outerjoin(Patient, PathologyBill.patient_id == Patient.id).where(
+                or_(
+                    PathologyBill.bill_no.ilike(term),
+                    PathologyBill.walk_in_name.ilike(term),
+                    Patient.patient_no.ilike(term),
+                    Patient.first_name.ilike(term),
+                    Patient.last_name.ilike(term),
+                )
             )
         result = await self.session.execute(stmt)
         return list(result.scalars().unique().all())

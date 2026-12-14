@@ -43,6 +43,18 @@ export function reportCodeFromHtml(html: string): string {
   return match?.[1]?.toUpperCase() || ''
 }
 
+/** The designer stores portrait / landscape as its own setting. A wide custom sheet can still be portrait. */
+function orientationWord(value: string | undefined | null): PageInfo['orientation'] | null {
+  const word = String(value || '').toLowerCase()
+  if (word === 'landscape') return 'Landscape'
+  if (word === 'portrait') return 'Portrait'
+  return null
+}
+
+function orientationFromShape(widthMm: number, heightMm: number): PageInfo['orientation'] {
+  return widthMm > heightMm + 1 ? 'Landscape' : 'Portrait'
+}
+
 function pageFromAtRule(html: string): { widthMm: number; heightMm: number; orientation: PageInfo['orientation']; sizeName: string } | null {
   const match = html.match(/@page\s*\{[^}]*size\s*:\s*([^;}]+)/i)
   if (!match) return null
@@ -53,7 +65,8 @@ function pageFromAtRule(html: string): { widthMm: number; heightMm: number; orie
     let widthMm = Number(mm[1])
     let heightMm = mm[2] ? Number(mm[2]) : widthMm * 1.414
     if (!(widthMm > 0) || !(heightMm > 0)) return null
-    const orientation: PageInfo['orientation'] = landscape || widthMm > heightMm + 1 ? 'Landscape' : 'Portrait'
+    const orientation =
+      orientationWord(spec.match(/\b(portrait|landscape)\b/)?.[1]) ?? orientationFromShape(widthMm, heightMm)
     return { widthMm, heightMm, orientation, sizeName: nameFromMm(widthMm, heightMm) }
   }
   const named = spec.match(/\b(a6|a5|a4|letter|legal)\b/)
@@ -79,10 +92,10 @@ export function pageInfoFromHtml(html: string): PageInfo | null {
     const widthMm = Number(width[1])
     const heightMm = Number(height[1])
     if (widthMm > 0 && heightMm > 0) {
-      const orientation: PageInfo['orientation'] =
-        orientationMatch?.[1]?.toLowerCase() === 'landscape' || widthMm > heightMm + 1
-          ? 'Landscape'
-          : 'Portrait'
+      // Saved orientation wins. Do not relabel a portrait custom page as landscape
+      // just because it is wider than it is tall (for example 210 × 148 mm).
+      const orientation =
+        orientationWord(orientationMatch?.[1]) ?? orientationFromShape(widthMm, heightMm)
       const sizeName = nameFromCode(named?.[1] || null) || nameFromMm(widthMm, heightMm)
       return {
         widthMm,

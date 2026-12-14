@@ -19,9 +19,10 @@ class PathologyBill(Base, TimestampMixin):
     )
     bill_no: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     bill_date: Mapped[date] = mapped_column(Date, nullable=False)
-    patient_id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False), ForeignKey("patients.id"), nullable=False, index=True
+    patient_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("patients.id"), nullable=True, index=True
     )
+    walk_in_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     doctor_id: Mapped[str | None] = mapped_column(
         UUID(as_uuid=False), ForeignKey("doctors.id"), nullable=True
     )
@@ -46,8 +47,21 @@ class PathologyBill(Base, TimestampMixin):
         UUID(as_uuid=False), ForeignKey("users.id"), nullable=True, index=True
     )
 
-    patient: Mapped["Patient"] = relationship("Patient")
+    patient: Mapped["Patient | None"] = relationship("Patient")
     doctor: Mapped["Doctor | None"] = relationship("Doctor")
+
+    def display_patient_no(self) -> str:
+        if self.patient is not None and self.patient.patient_no:
+            return self.patient.patient_no
+        return "—"
+
+    def display_patient_name(self) -> str:
+        if self.patient is not None:
+            name = (self.patient.full_name or "").strip()
+            if name:
+                return name
+        typed = (self.walk_in_name or "").strip()
+        return typed or "—"
     payment_mode: Mapped["PaymentMode | None"] = relationship("PaymentMode")
     department: Mapped["Department | None"] = relationship("Department")
     lines: Mapped[list["PathologyBillLine"]] = relationship(

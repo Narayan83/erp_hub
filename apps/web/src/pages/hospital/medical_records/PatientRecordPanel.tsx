@@ -1,61 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
-import { fetchBlob } from '../shared/hmsKit'
 import { errMsg, fmtMoney, unwrapList } from '../shared/hmsShared'
+import { PatientRecordsViewer } from './PatientRecordsViewer'
 
 type Opd = { id: string; bill_no: string; bill_date: string; doctor_name?: string | null; department_name?: string | null; net_amount: number | string }
 type Ipd = { id: string; bill_no: string; admission_no?: string | null; discharge_date?: string; doctor_name?: string | null; ward_name?: string | null; net_amount: number | string }
-type Doc = {
-  id: string
-  document_type?: string
-  original_name?: string | null
-  document_date?: string
-  page_count?: number
-  scanner_name?: string | null
-  remarks?: string | null
-  viewed_by_current_doctor?: boolean
-}
-
 export type RecordPatient = { id: string; patient_no: string; full_name: string }
 
 /** OPD bills, IPD bills and scanned documents of one patient. */
 export function PatientRecordPanel({ patient }: { patient: RecordPatient }) {
   const [opd, setOpd] = useState<Opd[]>([])
   const [ipd, setIpd] = useState<Ipd[]>([])
-  const [docs, setDocs] = useState<Doc[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setError(null)
-    const [o, i, d] = await Promise.allSettled([
+    const [o, i] = await Promise.allSettled([
       api.get<unknown>('/hospital/opd-bills/by-patient', { patient_id: patient.id }),
       api.get<unknown>('/hospital/ipd-discharge/by-patient', { patient_id: patient.id }),
-      api.get<unknown>('/hospital/patient-documents', { patient_id: patient.id }),
     ])
     setOpd(o.status === 'fulfilled' ? unwrapList<Opd>(o.value) : [])
     setIpd(i.status === 'fulfilled' ? unwrapList<Ipd>(i.value) : [])
-    setDocs(d.status === 'fulfilled' ? unwrapList<Doc>(d.value) : [])
-    const failed = [o, i, d].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
+    const failed = [o, i].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
     if (failed) setError(errMsg(failed.reason))
   }, [patient.id])
 
   useEffect(() => {
     void load()
   }, [load])
-
-  async function openDoc(doc: Doc) {
-    try {
-      const blob = await fetchBlob(`/hospital/patient-documents/${doc.id}/file`)
-      const url = URL.createObjectURL(blob)
-      window.open(url, '_blank', 'noopener,noreferrer')
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      // Only doctor logins may mark a document viewed; ignore the 400 for other users.
-      void api.post(`/hospital/patient-documents/${doc.id}/view`).then(load).catch(() => undefined)
-    } catch (e) {
-      setError(errMsg(e))
-    }
-  }
 
   return (
     <div>
@@ -126,46 +99,8 @@ export function PatientRecordPanel({ patient }: { patient: RecordPatient }) {
       </div>
 
       <div className="hms-box">
-        <div className="hms-box-title">Scanned Documents ({docs.length})</div>
-        <div className="hms-table-wrap" style={{ maxHeight: 240 }}>
-          <table className="hms-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>File</th>
-                <th>Pages</th>
-                <th>Scanner</th>
-                <th>Remarks</th>
-                <th>Viewed</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => (
-                <tr key={d.id}>
-                  <td>{d.document_date}</td>
-                  <td>{d.document_type}</td>
-                  <td>{d.original_name}</td>
-                  <td>{d.page_count}</td>
-                  <td>{d.scanner_name}</td>
-                  <td>{d.remarks}</td>
-                  <td>{d.viewed_by_current_doctor ? 'Yes' : ''}</td>
-                  <td>
-                    <button className="hms-btn" type="button" onClick={() => void openDoc(d)}>
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!docs.length && (
-                <tr>
-                  <td colSpan={8}>No documents</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <div className="hms-box-title">Patient Records</div>
+        <PatientRecordsViewer patientId={patient.id} patientNo={patient.patient_no} patientName={patient.full_name} />
       </div>
     </div>
   )

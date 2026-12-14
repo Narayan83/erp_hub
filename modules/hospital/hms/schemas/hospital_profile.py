@@ -25,6 +25,7 @@ class HospitalProfileBase(BaseModel):
     medical_shop_gstin: str | None = Field(None, max_length=20)
     hospital_registration_number: str | None = Field(None, max_length=50)
     software_id: str | None = Field(None, max_length=50)
+    pathology_patient_id_required: bool = True
 
 
 class HospitalProfileUpdate(HospitalProfileBase):

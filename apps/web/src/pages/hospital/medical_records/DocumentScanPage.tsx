@@ -401,6 +401,7 @@ export function DocumentScanPage({ title, scannerName }: Props) {
       const formData = new FormData()
       formData.append('patient_id', patient.id)
       formData.append('file', item.file)
+      formData.append('source', 'SCAN')
       formData.append('scanner_name', item.scannerName || scannerName)
       formData.append('document_date', new Date().toISOString().slice(0, 10))
       formData.append('original_name', item.file.name)

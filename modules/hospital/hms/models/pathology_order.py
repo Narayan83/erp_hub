@@ -21,8 +21,8 @@ class PathologyOrder(Base, TimestampMixin):
     bill_id: Mapped[str] = mapped_column(
         UUID(as_uuid=False), ForeignKey("pathology_bills.id"), nullable=False, index=True
     )
-    patient_id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False), ForeignKey("patients.id"), nullable=False, index=True
+    patient_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("patients.id"), nullable=True, index=True
     )
     order_date: Mapped[date] = mapped_column(Date, nullable=False)
     sample_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -36,7 +36,7 @@ class PathologyOrder(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     bill: Mapped["PathologyBill"] = relationship("PathologyBill", back_populates="order")
-    patient: Mapped["Patient"] = relationship("Patient")
+    patient: Mapped["Patient | None"] = relationship("Patient")
     pathologist: Mapped["Doctor | None"] = relationship("Doctor")
     results: Mapped[list["PathologyResult"]] = relationship(
         "PathologyResult",

@@ -18,6 +18,14 @@ async def list_users(
     return await UserManagementService(session).list_users(active_only=active_only)
 
 
+@router.get("/me", response_model=UserRead)
+async def read_current_user(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await UserManagementService(session).get_user(current_user.id)
+
+
 @router.post("", response_model=UserRead, status_code=201)
 async def create_user(
     data: UserCreate,

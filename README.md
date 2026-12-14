@@ -12,7 +12,6 @@
 .\scripts\build_contract_farming_web_exe.ps1
 
 
-
 Work on [PRODUCT / FEATURE / PAGE].
 
 Before changing code, inspect the existing shared core and the relevant product patterns. Reuse the established shared components and conventions; don’t duplicate core functionality or assume a feature is globally applied just because a shared implementation exists.

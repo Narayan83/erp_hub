@@ -365,6 +365,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -547,6 +548,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.schemas.district">modules.hospital.hms.schemas.district</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor">modules.hospital.hms.schemas.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor_collection_report">modules.hospital.hms.schemas.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.form_3c_report">modules.hospital.hms.schemas.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_profile">modules.hospital.hms.schemas.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_section">modules.hospital.hms.schemas.hospital_section</a>
@@ -610,7 +612,9 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.services.district">modules.hospital.hms.services.district</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor">modules.hospital.hms.services.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_files">modules.hospital.hms.services.doctor_files</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_profile">modules.hospital.hms.services.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_section">modules.hospital.hms.services.hospital_section</a>
@@ -14937,6 +14941,7 @@ imported by:
  &#8226;   <a href="#http.server">http.server</a>
  &#8226;   <a href="#jose.jwt">jose.jwt</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.cashbook">modules.hospital.hms.api.v1.endpoints.cashbook</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.ipd_discharge">modules.hospital.hms.api.v1.endpoints.ipd_discharge</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.opd_bills">modules.hospital.hms.api.v1.endpoints.opd_bills</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.pathology_bills">modules.hospital.hms.api.v1.endpoints.pathology_bills</a>
@@ -14986,6 +14991,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.schemas.district">modules.hospital.hms.schemas.district</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor">modules.hospital.hms.schemas.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor_collection_report">modules.hospital.hms.schemas.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.form_3c_report">modules.hospital.hms.schemas.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_profile">modules.hospital.hms.schemas.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_section">modules.hospital.hms.schemas.hospital_section</a>
@@ -15027,6 +15033,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.cashbook_posting">modules.hospital.hms.services.cashbook_posting</a>
  &#8226;   <a href="#modules.hospital.hms.services.db_backup">modules.hospital.hms.services.db_backup</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_admission">modules.hospital.hms.services.ipd_admission</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_discharge">modules.hospital.hms.services.ipd_discharge</a>
@@ -24649,6 +24656,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -24701,7 +24709,9 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.department">modules.hospital.hms.services.department</a>
  &#8226;   <a href="#modules.hospital.hms.services.district">modules.hospital.hms.services.district</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor">modules.hospital.hms.services.doctor</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_files">modules.hospital.hms.services.doctor_files</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_section">modules.hospital.hms.services.hospital_section</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_admission">modules.hospital.hms.services.ipd_admission</a>
@@ -31896,6 +31906,7 @@ imports:
   <div class="import">
 imported by:
     <a href="#http.server">http.server</a>
+ &#8226;   <a href="#modules.hospital.hms.services.patient_document_files">modules.hospital.hms.services.patient_document_files</a>
  &#8226;   <a href="#openpyxl.packaging.manifest">openpyxl.packaging.manifest</a>
  &#8226;   <a href="#starlette.responses">starlette.responses</a>
  &#8226;   <a href="#urllib.request">urllib.request</a>
@@ -32057,6 +32068,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -32184,6 +32196,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -32286,6 +32299,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -32340,6 +32354,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -32726,6 +32741,32 @@ imported by:
 </div>
 
 <div class="node">
+  <a name="modules.hospital.hms.api.v1.endpoints.doctor_desk"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/api/v1/endpoints/doctor_desk.py" type="text/plain"><tt>modules.hospital.hms.api.v1.endpoints.doctor_desk</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#datetime">datetime</a>
+ &#8226;   <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#modules.hospital.hms.api.deps">modules.hospital.hms.api.deps</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints">modules.hospital.hms.api.v1.endpoints</a>
+ &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
+ &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#modules.hospital.api.router">modules.hospital.api.router</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints">modules.hospital.hms.api.v1.endpoints</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.router">modules.hospital.hms.api.v1.router</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
   <a name="modules.hospital.hms.api.v1.endpoints.doctors"></a>
   <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/api/v1/endpoints/doctors.py" type="text/plain"><tt>modules.hospital.hms.api.v1.endpoints.doctors</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
@@ -33088,6 +33129,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.schemas.common">modules.hospital.hms.schemas.common</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.opd_bill">modules.hospital.hms.schemas.opd_bill</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.opd_token">modules.hospital.hms.schemas.opd_token</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_bill">modules.hospital.hms.services.opd_bill</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_token">modules.hospital.hms.services.opd_token</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
@@ -33173,10 +33215,10 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.patient_document">modules.hospital.hms.schemas.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.scanner">modules.hospital.hms.schemas.scanner</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.services.patient_document_files">modules.hospital.hms.services.patient_document_files</a>
  &#8226;   <a href="#modules.hospital.hms.services.scanner">modules.hospital.hms.services.scanner</a>
- &#8226;   <a href="#pathlib">pathlib</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
 
   </div>
@@ -33793,6 +33835,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -34319,6 +34362,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.seeds.bootstrap">modules.hospital.hms.seeds.bootstrap</a>
  &#8226;   <a href="#modules.hospital.hms.services.dashboard">modules.hospital.hms.services.dashboard</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_discharge">modules.hospital.hms.services.ipd_discharge</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_token">modules.hospital.hms.services.opd_token</a>
  &#8226;   <a href="#modules.hospital.hms.services.pathology_collection_report">modules.hospital.hms.services.pathology_collection_report</a>
@@ -34604,10 +34648,12 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.bill_payment">modules.hospital.hms.services.bill_payment</a>
  &#8226;   <a href="#modules.hospital.hms.services.cancellation_bill_report">modules.hospital.hms.services.cancellation_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.modification_bill_report">modules.hospital.hms.services.modification_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_bill">modules.hospital.hms.services.opd_bill</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_token">modules.hospital.hms.services.opd_token</a>
+ &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.services.user_cash_transaction_report">modules.hospital.hms.services.user_cash_transaction_report</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
@@ -34634,6 +34680,7 @@ imports:
 imported by:
     <a href="#modules.hospital.hms.models">modules.hospital.hms.models</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.opd_token">modules.hospital.hms.repositories.opd_token</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_token">modules.hospital.hms.services.opd_token</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
@@ -34854,6 +34901,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.repositories.pathology_masters">modules.hospital.hms.repositories.pathology_masters</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.patient">modules.hospital.hms.repositories.patient</a>
  &#8226;   <a href="#modules.hospital.hms.services.dashboard">modules.hospital.hms.services.dashboard</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.opd_bill">modules.hospital.hms.services.opd_bill</a>
  &#8226;   <a href="#modules.hospital.hms.services.pathology_bill">modules.hospital.hms.services.pathology_bill</a>
  &#8226;   <a href="#modules.hospital.hms.services.pharmacy_bills">modules.hospital.hms.services.pharmacy_bills</a>
@@ -34882,6 +34930,7 @@ imports:
 imported by:
     <a href="#modules.hospital.hms.models">modules.hospital.hms.models</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.patient_document">modules.hospital.hms.repositories.patient_document</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
@@ -35283,6 +35332,8 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.models">modules.hospital.hms.models</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.single_service_opd">modules.hospital.hms.repositories.single_service_opd</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.services.single_service_opd">modules.hospital.hms.services.single_service_opd</a>
  &#8226;   <a href="#modules.hospital.hms.services.user_cash_transaction_report">modules.hospital.hms.services.user_cash_transaction_report</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
@@ -35340,6 +35391,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -35381,6 +35433,8 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.seeds.bootstrap">modules.hospital.hms.seeds.bootstrap</a>
  &#8226;   <a href="#modules.hospital.hms.services.cancellation_bill_report">modules.hospital.hms.services.cancellation_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.dashboard">modules.hospital.hms.services.dashboard</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.modification_bill_report">modules.hospital.hms.services.modification_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
@@ -36183,6 +36237,7 @@ imported by:
     <a href="#modules.hospital.hms.seeds.bootstrap">modules.hospital.hms.seeds.bootstrap</a>
  &#8226;   <a href="#modules.hospital.hms.services.db_backup">modules.hospital.hms.services.db_backup</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_profile">modules.hospital.hms.services.hospital_profile</a>
+ &#8226;   <a href="#modules.hospital.hms.services.pathology_bill">modules.hospital.hms.services.pathology_bill</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -37109,6 +37164,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.schemas.district">modules.hospital.hms.schemas.district</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor">modules.hospital.hms.schemas.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor_collection_report">modules.hospital.hms.schemas.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.form_3c_report">modules.hospital.hms.schemas.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_profile">modules.hospital.hms.schemas.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_section">modules.hospital.hms.schemas.hospital_section</a>
@@ -37653,6 +37709,27 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.reports.doctor_collection_context">modules.hospital.hms.reports.doctor_collection_context</a>
  &#8226;   <a href="#modules.hospital.hms.reports.doctor_collection_excel">modules.hospital.hms.reports.doctor_collection_excel</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="modules.hospital.hms.schemas.doctor_desk"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/schemas/doctor_desk.py" type="text/plain"><tt>modules.hospital.hms.schemas.doctor_desk</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#datetime">datetime</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas">modules.hospital.hms.schemas</a>
+ &#8226;   <a href="#pydantic">pydantic</a>
+ &#8226;   <a href="#pydantic.BaseModel">pydantic.BaseModel</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -38664,7 +38741,9 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.district">modules.hospital.hms.services.district</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor">modules.hospital.hms.services.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_files">modules.hospital.hms.services.doctor_files</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_profile">modules.hospital.hms.services.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_section">modules.hospital.hms.services.hospital_section</a>
@@ -39285,6 +39364,38 @@ imported by:
 </div>
 
 <div class="node">
+  <a name="modules.hospital.hms.services.doctor_desk"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/services/doctor_desk.py" type="text/plain"><tt>modules.hospital.hms.services.doctor_desk</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#datetime">datetime</a>
+ &#8226;   <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#modules.hospital.hms.models.doctor">modules.hospital.hms.models.doctor</a>
+ &#8226;   <a href="#modules.hospital.hms.models.opd_bill">modules.hospital.hms.models.opd_bill</a>
+ &#8226;   <a href="#modules.hospital.hms.models.opd_token">modules.hospital.hms.models.opd_token</a>
+ &#8226;   <a href="#modules.hospital.hms.models.patient">modules.hospital.hms.models.patient</a>
+ &#8226;   <a href="#modules.hospital.hms.models.patient_document">modules.hospital.hms.models.patient_document</a>
+ &#8226;   <a href="#modules.hospital.hms.models.single_service_opd">modules.hospital.hms.models.single_service_opd</a>
+ &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services">modules.hospital.hms.services</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
+ &#8226;   <a href="#sqlalchemy">sqlalchemy</a>
+ &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
+ &#8226;   <a href="#sqlalchemy.orm">sqlalchemy.orm</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
   <a name="modules.hospital.hms.services.doctor_files"></a>
   <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/services/doctor_files.py" type="text/plain"><tt>modules.hospital.hms.services.doctor_files</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
@@ -39300,6 +39411,28 @@ imports:
 imported by:
     <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor">modules.hospital.hms.services.doctor</a>
+ &#8226;   <a href="#run_server.py">run_server.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="modules.hospital.hms.services.doctor_scope"></a>
+  <a target="code" href="///E:/fullstack/others/erp_hub/modules/hospital/hms/services/doctor_scope.py" type="text/plain"><tt>modules.hospital.hms.services.doctor_scope</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
+ &#8226;   <a href="#modules.hospital.hms.services">modules.hospital.hms.services</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#modules.hospital.hms.api.v1.endpoints.opd_bills">modules.hospital.hms.api.v1.endpoints.opd_bills</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.patient_documents">modules.hospital.hms.api.v1.endpoints.patient_documents</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.patient_document">modules.hospital.hms.services.patient_document</a>
  &#8226;   <a href="#run_server.py">run_server.py</a>
 
   </div>
@@ -39797,6 +39930,7 @@ imports:
  &#8226;   <a href="#modules.hospital.hms.models.patient">modules.hospital.hms.models.patient</a>
  &#8226;   <a href="#modules.hospital.hms.models.patient_service_master">modules.hospital.hms.models.patient_service_master</a>
  &#8226;   <a href="#modules.hospital.hms.models.service_group">modules.hospital.hms.models.service_group</a>
+ &#8226;   <a href="#modules.hospital.hms.repositories.hospital_profile">modules.hospital.hms.repositories.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.pathology_bill">modules.hospital.hms.repositories.pathology_bill</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.pathology_masters">modules.hospital.hms.repositories.pathology_masters</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.patient">modules.hospital.hms.repositories.patient</a>
@@ -39944,12 +40078,16 @@ imported by:
 imports:
     <a href="#datetime">datetime</a>
  &#8226;   <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#modules.hospital.hms.models.opd_bill">modules.hospital.hms.models.opd_bill</a>
  &#8226;   <a href="#modules.hospital.hms.models.patient_document">modules.hospital.hms.models.patient_document</a>
+ &#8226;   <a href="#modules.hospital.hms.models.single_service_opd">modules.hospital.hms.models.single_service_opd</a>
  &#8226;   <a href="#modules.hospital.hms.models.user">modules.hospital.hms.models.user</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.patient">modules.hospital.hms.repositories.patient</a>
  &#8226;   <a href="#modules.hospital.hms.repositories.patient_document">modules.hospital.hms.repositories.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.patient_document">modules.hospital.hms.schemas.patient_document</a>
  &#8226;   <a href="#modules.hospital.hms.services">modules.hospital.hms.services</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_scope">modules.hospital.hms.services.doctor_scope</a>
  &#8226;   <a href="#modules.hospital.hms.services.patient_document_files">modules.hospital.hms.services.patient_document_files</a>
  &#8226;   <a href="#sqlalchemy.ext.asyncio">sqlalchemy.ext.asyncio</a>
 
@@ -39969,6 +40107,7 @@ imported by:
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#fastapi">fastapi</a>
+ &#8226;   <a href="#mimetypes">mimetypes</a>
  &#8226;   <a href="#modules.hospital.hms.config">modules.hospital.hms.config</a>
  &#8226;   <a href="#modules.hospital.hms.services">modules.hospital.hms.services</a>
  &#8226;   <a href="#pathlib">pathlib</a>
@@ -48646,7 +48785,6 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.auth">modules.hospital.hms.api.v1.endpoints.auth</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.mdb_migrate">modules.hospital.hms.api.v1.endpoints.mdb_migrate</a>
- &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.patient_documents">modules.hospital.hms.api.v1.endpoints.patient_documents</a>
  &#8226;   <a href="#modules.hospital.hms.compat_config">modules.hospital.hms.compat_config</a>
  &#8226;   <a href="#modules.hospital.hms.hms_env">modules.hospital.hms.hms_env</a>
  &#8226;   <a href="#modules.hospital.hms.services.db_backup">modules.hospital.hms.services.db_backup</a>
@@ -50051,6 +50189,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.schemas.district">modules.hospital.hms.schemas.district</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor">modules.hospital.hms.schemas.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor_collection_report">modules.hospital.hms.schemas.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.form_3c_report">modules.hospital.hms.schemas.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_profile">modules.hospital.hms.schemas.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_section">modules.hospital.hms.schemas.hospital_section</a>
@@ -50193,6 +50332,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.schemas.district">modules.hospital.hms.schemas.district</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor">modules.hospital.hms.schemas.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.doctor_collection_report">modules.hospital.hms.schemas.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.schemas.doctor_desk">modules.hospital.hms.schemas.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.form_3c_report">modules.hospital.hms.schemas.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_profile">modules.hospital.hms.schemas.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.schemas.hospital_section">modules.hospital.hms.schemas.hospital_section</a>
@@ -66875,6 +67015,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.cancellation_bill_report">modules.hospital.hms.services.cancellation_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.dashboard">modules.hospital.hms.services.dashboard</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_discharge">modules.hospital.hms.services.ipd_discharge</a>
  &#8226;   <a href="#modules.hospital.hms.services.lab_test">modules.hospital.hms.services.lab_test</a>
@@ -70398,6 +70539,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts">modules.hospital.hms.api.v1.endpoints.dashboard_shortcuts</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.departments">modules.hospital.hms.api.v1.endpoints.departments</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.districts">modules.hospital.hms.api.v1.endpoints.districts</a>
+ &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctor_desk">modules.hospital.hms.api.v1.endpoints.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.doctors">modules.hospital.hms.api.v1.endpoints.doctors</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_profile">modules.hospital.hms.api.v1.endpoints.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.api.v1.endpoints.hospital_sections">modules.hospital.hms.api.v1.endpoints.hospital_sections</a>
@@ -70501,6 +70643,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.services.district">modules.hospital.hms.services.district</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor">modules.hospital.hms.services.doctor</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_profile">modules.hospital.hms.services.hospital_profile</a>
  &#8226;   <a href="#modules.hospital.hms.services.hospital_section">modules.hospital.hms.services.hospital_section</a>
@@ -71037,6 +71180,7 @@ imported by:
  &#8226;   <a href="#modules.hospital.hms.repositories.user_role">modules.hospital.hms.repositories.user_role</a>
  &#8226;   <a href="#modules.hospital.hms.services.cancellation_bill_report">modules.hospital.hms.services.cancellation_bill_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.doctor_collection_report">modules.hospital.hms.services.doctor_collection_report</a>
+ &#8226;   <a href="#modules.hospital.hms.services.doctor_desk">modules.hospital.hms.services.doctor_desk</a>
  &#8226;   <a href="#modules.hospital.hms.services.form_3c_report">modules.hospital.hms.services.form_3c_report</a>
  &#8226;   <a href="#modules.hospital.hms.services.ipd_discharge">modules.hospital.hms.services.ipd_discharge</a>
  &#8226;   <a href="#modules.hospital.hms.services.menu">modules.hospital.hms.services.menu</a>

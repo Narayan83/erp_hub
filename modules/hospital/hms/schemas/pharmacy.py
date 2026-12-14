@@ -146,6 +146,8 @@ class PharmacyBillLineCreate(BaseModel):
     tax_amount: Decimal | None = Field(None, ge=0)
     line_discount_percent: Decimal = Field(default=Decimal("0"), ge=0)
     line_discount_amount: Decimal | None = Field(None, ge=0)
+    special_discount_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    cash_discount_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
     line_net: Decimal | None = Field(None, ge=0)
     user1: str | None = Field(None, max_length=50)
 
@@ -306,6 +308,10 @@ class PharmacyPurchaseBillLineRead(ORMModel):
     amount: Decimal
     line_discount_percent: Decimal
     line_discount_amount: Decimal
+    special_discount_percent: Decimal = Decimal("0")
+    special_discount_amount: Decimal = Decimal("0")
+    cash_discount_percent: Decimal = Decimal("0")
+    cash_discount_amount: Decimal = Decimal("0")
     line_net: Decimal
     user1: str | None
     batch_no: str | None
@@ -321,6 +327,8 @@ class PharmacyPurchaseBillRead(ORMModel):
     invoice_no: str | None
     gross_amount: Decimal
     discount_amount: Decimal
+    special_discount_amount: Decimal = Decimal("0")
+    cash_discount_amount: Decimal = Decimal("0")
     round_off: Decimal
     net_amount: Decimal
     remarks: str | None
@@ -352,6 +360,8 @@ class PharmacyBillRegisterRow(BaseModel):
     item_count: int = 0
     gross_amount: Decimal
     discount_amount: Decimal
+    special_discount_amount: Decimal = Decimal("0")
+    cash_discount_amount: Decimal = Decimal("0")
     net_amount: Decimal
     status: str = "saved"
     bill_kind: str

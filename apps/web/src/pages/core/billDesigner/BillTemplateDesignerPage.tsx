@@ -30,6 +30,7 @@ import {
   packColumns,
   paperMm,
   prepareBill,
+  printLineMm,
   r1,
   shapeKind,
 } from './layoutUtils'
@@ -45,6 +46,7 @@ import {
   type Clip,
   type CustomPage,
   type Field,
+  type FieldSel,
   type Layout,
   type LayoutPayload,
   type PageMeta,
@@ -76,6 +78,7 @@ const HELP_TEXT = [
   'Free placement lets you drag any field anywhere on the page (including column headings up and down). End page when data ends trims blank paper. Push totals to bottom makes the detail area fill the page. Fit small page keeps the essential fields for quarter-page stock.',
   'Click a ribbon section title (Document, Page, Size, …) to collapse or expand that section; the arrow next to the title collapses the whole ribbon. Printing uses this computer\'s print dialog. Bills keep the old layout until you save a design here.',
   'Page name and millimetres are under Size. Change the name, then press Enter or click the pencil to apply. Plus copies the current page with that name and size. Standard sizes (A4, A5, …) cannot be changed — use + to create a custom size.',
+  'Shift+click fields on the sheet to select several (Shift+click again to deselect one). Drag any of them or use the arrow keys to move them together; Same height / Same width copy the size of the last field clicked, and the font controls change all of them.',
   'Keyboard (click the sheet first): arrow keys move the selection (Shift moves 5 mm). On a line or shape, Shift+arrow grows or shrinks it. Ctrl+Z undo, Ctrl+C copy, Ctrl+V paste, Delete removes a selected shape. Ctrl+wheel zooms.',
 ]
 
@@ -216,6 +219,7 @@ export function BillTemplateDesignerPage() {
   const [format, setFormat] = useState('A4')
   const [band, setBand] = useState<BandId>('header')
   const [sel, setSel] = useState<Selection | null>(null)
+  const [picked, setPicked] = useState<FieldSel[]>([])
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loadingDoc, setLoadingDoc] = useState(true)
@@ -526,8 +530,11 @@ export function BillTemplateDesignerPage() {
     sharedRef.current = opts?.replaceShared
       ? { ...(catalog.shared_pages || {}) }
       : { ...(catalog.shared_pages || {}), ...sharedRef.current }
-    const documents = catalog.documents || []
-    setDocuments([...documents].sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code)))
+    const docLabel = (d: CatalogDocument) => (d.name || d.code).trim()
+    catalog.documents = [...(catalog.documents || [])].sort((a, b) =>
+      docLabel(a).localeCompare(docLabel(b), undefined, { sensitivity: 'base', numeric: true }),
+    )
+    setDocuments(catalog.documents)
     if (catalog.bands?.length) {
       const labelById = new Map(catalog.bands.map((b) => [b.id, b.label]))
       setBandTabs(BANDS.map((b) => ({ ...b, label: labelById.get(b.id) || b.label })))
@@ -853,6 +860,50 @@ export function BillTemplateDesignerPage() {
     layout && sel?.kind === 'field' ? findField(format, sel.band, sel.id) || null : null
   const selRow = selField && sel?.kind === 'field' && sel.band === band ? fields.indexOf(selField) : -1
 
+  /** Fields picked with Shift+click on the sheet; falls back to the single selection. */
+  const pickedNow: FieldSel[] =
+    !layout || sel?.kind !== 'field'
+      ? []
+      : (picked.some((p) => p.band === sel.band && p.id === sel.id) ? picked : [sel]).filter(
+          (p) => !!findField(format, p.band, p.id),
+        )
+  const pickedFields = pickedNow.map((p) => ({ band: p.band, field: findField(format, p.band, p.id)! }))
+
+  /** Height the field takes on the sheet: font size decides it unless free placement is on. */
+  const shownHeight = (f: Field, b: BandId) => {
+    const line = printLineMm(f, b, paperOf(format)[0])
+    return isFree(format) ? num(f.height_mm, line) : line
+  }
+
+  const setPickedHeight = (h: number, sourcePt?: number) => {
+    const height = r1(clamp(h, 3.4, 200))
+    const pt = sourcePt ?? r1(clamp((height - 0.7) / (0.3528 * 1.25), 6, 36))
+    for (const { field } of pickedFields) {
+      field.height_mm = height
+      if (!isFree(format)) field.font_size_pt = pt
+    }
+    syncCanvas(format)
+  }
+
+  const matchHeight = () => {
+    if (!selField || sel?.kind !== 'field' || pickedFields.length < 2) return
+    remember()
+    const pt = Number(selField.font_size_pt)
+    setPickedHeight(shownHeight(selField, sel.band), Number.isFinite(pt) && selField.font_size_pt !== null ? pt : undefined)
+  }
+
+  const matchWidth = () => {
+    if (!selField || pickedFields.length < 2) return
+    remember()
+    const width = r1(num(selField.width_mm, num(selField.width, 10)))
+    for (const { band: b, field } of pickedFields) {
+      field.width_mm = width
+      if (b === 'columns') field.width = width
+    }
+    if (pickedFields.some((p) => p.band === 'columns')) resequenceColumns()
+    syncCanvas(format)
+  }
+
   const alignStatic = (f: Field) => {
     if (!isStaticId(String(f.id))) return
     const label = String(f.label || '').trim()
@@ -925,7 +976,11 @@ export function BillTemplateDesignerPage() {
     syncCanvas(format)
   }
 
-  const selectRow = (f: Field) => setSel({ kind: 'field', band, id: String(f.id || '') })
+  const selectRow = (f: Field) => {
+    const one: FieldSel = { kind: 'field', band, id: String(f.id || '') }
+    setSel(one)
+    setPicked([one])
+  }
 
   const moveRow = (delta: number) => {
     if (selRow < 0) return
@@ -1018,12 +1073,15 @@ export function BillTemplateDesignerPage() {
   const onFont = (patch: Partial<ReturnType<typeof fontValues>>) => {
     if (!selField) return
     remember()
-    const v = { ...fontValues(selField), ...patch }
-    selField.font_family = v.family.trim() || 'Times New Roman'
-    selField.font_size_pt = clamp(v.size, 6, 36)
-    selField.font_bold = v.bold
-    selField.font_italic = v.italic
-    selField.font_underline = v.underline
+    const targets = pickedFields.length ? pickedFields.map((p) => p.field) : [selField]
+    for (const f of targets) {
+      const v = { ...fontValues(f), ...patch }
+      f.font_family = v.family.trim() || 'Times New Roman'
+      f.font_size_pt = clamp(v.size, 6, 36)
+      f.font_bold = v.bold
+      f.font_italic = v.italic
+      f.font_underline = v.underline
+    }
     syncCanvas(format)
   }
 
@@ -1497,6 +1555,45 @@ export function BillTemplateDesignerPage() {
         </div>
       )}
 
+      {pickedFields.length > 1 && selField && sel?.kind === 'field' && (
+        <div className="bd-linebar">
+          <strong>{pickedFields.length} fields selected</strong>
+          <button
+            type="button"
+            className="bd-btn"
+            title={`Give every selected field the height of "${selField.label || selField.id}" (the last one clicked)`}
+            onClick={matchHeight}
+          >
+            Same height
+          </button>
+          <button
+            type="button"
+            className="bd-btn"
+            title={`Give every selected field the width of "${selField.label || selField.id}" (the last one clicked)`}
+            onClick={matchWidth}
+          >
+            Same width
+          </button>
+          <label className="bd-mini">Height</label>
+          <input
+            className="bd-input num"
+            type="number"
+            min={3.4}
+            max={200}
+            step={0.5}
+            value={r1(shownHeight(selField, sel.band))}
+            title={free ? 'Height of every selected field' : 'Height of every selected field. Without free placement the height follows the font size.'}
+            onFocus={remember}
+            onChange={(e) => {
+              const h = Number(e.target.value)
+              if (Number.isFinite(h) && h > 0) setPickedHeight(h)
+            }}
+          />
+          <span className="bd-mini">mm</span>
+          <span className="bd-mini">Shift+click a field to add or remove it. Drag or use arrow keys to move them together.</span>
+        </div>
+      )}
+
       <div className="bd-body">
         <div className="bd-left">
           <div className="bd-tabs" role="tablist">
@@ -1528,7 +1625,7 @@ export function BillTemplateDesignerPage() {
                 {fields.map((f) => {
                   const id = String(f.id || '')
                   const textEditable = isStaticId(id) || TEXT_FIELDS.has(id)
-                  const isSelRow = sel?.kind === 'field' && sel.band === band && sel.id === id
+                  const isSelRow = pickedNow.some((p) => p.band === band && p.id === id)
                   return (
                     <tr key={id} className={isSelRow ? 'selected' : ''} onClick={() => selectRow(f)}>
                       <td className="c">
@@ -1697,10 +1794,12 @@ export function BillTemplateDesignerPage() {
               detailBoxes={detailBoxes}
               shapes={shapesOf(format)}
               selection={sel}
+              picked={pickedNow}
               rev={rev}
               onBeforeEdit={remember}
-              onSelect={(s) => {
+              onSelect={(s, many) => {
                 setSel(s)
+                setPicked(many ?? (s?.kind === 'field' ? [s] : []))
                 if (s?.kind === 'field') setBand(s.band)
               }}
               onGeometryChange={() => {

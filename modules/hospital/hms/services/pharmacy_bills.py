@@ -230,7 +230,7 @@ class PharmacyBillService:
 
         bill_date = data.bill_date or date.today()
         lines_data = await self._resolve_sale_lines(
-            data.lines, default_rate_field="purchase_rate"
+            data.lines, default_rate_field="purchase_rate", purchase_discounts=True
         )
 
         if bill_kind == "return":
@@ -269,6 +269,12 @@ class PharmacyBillService:
             invoice_no=data.invoice_no,
             gross_amount=gross,
             discount_amount=discount,
+            special_discount_amount=sum(
+                (line["special_discount_amount"] for line in lines_data), Decimal("0")
+            ),
+            cash_discount_amount=sum(
+                (line["cash_discount_amount"] for line in lines_data), Decimal("0")
+            ),
             round_off=round_off,
             net_amount=net,
             remarks=remarks,
@@ -294,6 +300,10 @@ class PharmacyBillService:
                     amount=line["amount"],
                     line_discount_percent=line["line_discount_percent"],
                     line_discount_amount=line["line_discount_amount"],
+                    special_discount_percent=line["special_discount_percent"],
+                    special_discount_amount=line["special_discount_amount"],
+                    cash_discount_percent=line["cash_discount_percent"],
+                    cash_discount_amount=line["cash_discount_amount"],
                     line_net=line["line_net"],
                     user1=line.get("user1"),
                     batch_no=line.get("batch_no"),
@@ -436,6 +446,8 @@ class PharmacyBillService:
                 item_count=item_count,
                 gross_amount=bill.gross_amount,
                 discount_amount=bill.discount_amount,
+                special_discount_amount=bill.special_discount_amount or 0,
+                cash_discount_amount=bill.cash_discount_amount or 0,
                 net_amount=bill.net_amount,
                 status=bill.status,
                 bill_kind=bill.bill_kind,
@@ -517,7 +529,7 @@ class PharmacyBillService:
         return rows
 
     async def _resolve_sale_lines(
-        self, lines, *, default_rate_field: str = "sale_rate"
+        self, lines, *, default_rate_field: str = "sale_rate", purchase_discounts: bool = False
     ) -> list[dict]:
         resolved: list[dict] = []
         for line in lines:
@@ -545,11 +557,20 @@ class PharmacyBillService:
                 if line.line_discount_amount is not None
                 else (amount * dis_percent / Decimal("100")).quantize(Decimal("0.01"))
             )
+            special_percent = Decimal(str(line.special_discount_percent or 0)) if purchase_discounts else Decimal("0")
+            cash_percent = Decimal(str(line.cash_discount_percent or 0)) if purchase_discounts else Decimal("0")
+            special_amount = (amount * special_percent / Decimal("100")).quantize(Decimal("0.01"))
+            cash_amount = (amount * cash_percent / Decimal("100")).quantize(Decimal("0.01"))
             line_net = (
                 Decimal(str(line.line_net))
                 if line.line_net is not None
-                else (amount + tax_amount - dis_amount).quantize(Decimal("0.01"))
+                else (amount + tax_amount - dis_amount - special_amount - cash_amount).quantize(Decimal("0.01"))
             )
+            if line_net < 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Discounts on {item.code} are more than the line amount",
+                )
             resolved.append(
                 {
                     "item": item,
@@ -562,6 +583,10 @@ class PharmacyBillService:
                     "tax_amount": tax_amount,
                     "line_discount_percent": dis_percent,
                     "line_discount_amount": dis_amount,
+                    "special_discount_percent": special_percent,
+                    "special_discount_amount": special_amount,
+                    "cash_discount_percent": cash_percent,
+                    "cash_discount_amount": cash_amount,
                     "line_net": line_net,
                     "batch_no": line.batch_no,
                     "expiry_date": line.expiry_date,

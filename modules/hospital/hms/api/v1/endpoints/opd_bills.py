@@ -8,6 +8,7 @@ from modules.hospital.hms.models.user import User
 from modules.hospital.hms.schemas.common import BillCancelRequest
 from modules.hospital.hms.schemas.opd_bill import BillingServiceCatalogItem, OpdBillCreate, OpdBillRead, OpdBillSummaryRead, OpdBillUpdate
 from modules.hospital.hms.schemas.opd_token import OpdTokenRead
+from modules.hospital.hms.services.doctor_scope import linked_doctor_id
 from modules.hospital.hms.services.opd_bill import OpdBillService
 from modules.hospital.hms.services.opd_token import OpdTokenService
 
@@ -38,19 +39,16 @@ async def list_opd_tokens(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    effective_doctor_id = doctor_id
-    if current_user.user_type and current_user.user_type.maps_to_doctor:
-        if not current_user.doctor_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Doctor login is not linked to a doctor profile",
-            )
-        if doctor_id and doctor_id != current_user.doctor_id:
+    linked = linked_doctor_id(current_user)
+    if linked:
+        if doctor_id and doctor_id != linked:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cannot view another doctor's tokens",
             )
-        effective_doctor_id = current_user.doctor_id
+        effective_doctor_id = linked
+    else:
+        effective_doctor_id = doctor_id
 
     return await OpdTokenService(session).list_tokens(
         doctor_id=effective_doctor_id,

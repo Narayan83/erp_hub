@@ -40,6 +40,16 @@ const BILL_COLS: Col[] = [
   { key: 'status', label: 'Status' },
 ]
 
+const PURCHASE_COLS: Col[] = BILL_COLS.flatMap((column) =>
+  column.key === 'discount_amount'
+    ? [
+        column,
+        { key: 'special_discount_amount', label: 'Special Discount', money: true, right: true },
+        { key: 'cash_discount_amount', label: 'Cash Discount', money: true, right: true },
+      ]
+    : [column],
+)
+
 const CONFIG: Record<RegisterKind, KindConfig> = {
   sales: {
     title: 'Sales Register',
@@ -60,7 +70,7 @@ const CONFIG: Record<RegisterKind, KindConfig> = {
     path: '/hospital/pharmacy/purchase-bills',
     bills: { params: { bill_kind: 'purchase' }, detailPath: '/hospital/pharmacy/purchase-bills' },
     dated: true,
-    columns: BILL_COLS,
+    columns: PURCHASE_COLS,
   },
   'purchase-return': {
     title: 'Purchase Return Register',
@@ -127,6 +137,9 @@ type Detail = {
     rate: number | string
     quantity: number
     tax_amount: number | string
+    line_discount_amount?: number | string
+    special_discount_amount?: number | string
+    cash_discount_amount?: number | string
     line_net: number | string
   }>
 }
@@ -136,9 +149,9 @@ type GridRow = Row & { __summary?: boolean }
 
 type Props = { reportKind: RegisterKind }
 
-function initialGridQuery(): ErpGridQuery {
+function initialGridQuery(columns: Col[] = BILL_COLS): ErpGridQuery {
   return {
-    filters: Object.fromEntries(BILL_COLS.map((column) => [column.key, ''])),
+    filters: Object.fromEntries(columns.map((column) => [column.key, ''])),
     sort: { key: 'bill_date', direction: 'desc' },
   }
 }
@@ -201,7 +214,7 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
 
   useEffect(() => {
     setPage(1)
-    const nextQuery = initialGridQuery()
+    const nextQuery = initialGridQuery(cfg.columns)
     queryRef.current = nextQuery
     setQuery(nextQuery)
     setRows([])
@@ -357,6 +370,13 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
                 <th>Expiry</th>
                 <th style={{ textAlign: 'right' }}>Rate</th>
                 <th style={{ textAlign: 'right' }}>Qty</th>
+                {reportKind === 'purchase' && (
+                  <>
+                    <th style={{ textAlign: 'right' }}>Disc</th>
+                    <th style={{ textAlign: 'right' }}>Spl Disc</th>
+                    <th style={{ textAlign: 'right' }}>Cash Disc</th>
+                  </>
+                )}
                 <th style={{ textAlign: 'right' }}>Tax</th>
                 <th style={{ textAlign: 'right' }}>Net</th>
               </tr>
@@ -370,6 +390,13 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
                   <td>{l.expiry_date}</td>
                   <td style={{ textAlign: 'right' }}>{fmtMoney(l.rate)}</td>
                   <td style={{ textAlign: 'right' }}>{l.quantity}</td>
+                  {reportKind === 'purchase' && (
+                    <>
+                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.line_discount_amount)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.special_discount_amount)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.cash_discount_amount)}</td>
+                    </>
+                  )}
                   <td style={{ textAlign: 'right' }}>{fmtMoney(l.tax_amount)}</td>
                   <td style={{ textAlign: 'right' }}>{fmtMoney(l.line_net)}</td>
                 </tr>

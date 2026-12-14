@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import { openHospitalReport } from '../billing/report'
+import { PatientRecordsDialog } from '../medical_records/PatientRecordsViewer'
 import { Banner, Box, FieldWrap, FoundPatient, PatientFind } from '../shared/hmsKit'
 import { readRememberedPatient } from '../shared/rememberedPatient'
 import { errMsg, fmtMoney, todayIso, unwrapList } from '../shared/hmsShared'
@@ -61,6 +62,7 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
   const [billDate, setBillDate] = useState(todayIso())
   const [patient, setPatient] = useState<FoundPatient | null>(null)
   const [patientName, setPatientName] = useState('')
+  const [recordsOpen, setRecordsOpen] = useState(false)
   const [rates, setRates] = useState<Record<string, string>>({})
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [serviceQuery, setServiceQuery] = useState('')
@@ -426,6 +428,11 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
                 />
               </FieldWrap>
             )}
+            <div className="hms-actions">
+              <button className="hms-btn" type="button" onClick={() => setRecordsOpen(true)}>
+                Patient Records
+              </button>
+            </div>
             <div className="hms-table-wrap" style={{ marginTop: 6, maxHeight: 160 }}>
               <table className="hms-table">
                 <thead>
@@ -691,6 +698,13 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
           </table>
         </div>
       </Box>
+      <PatientRecordsDialog
+        open={recordsOpen}
+        onClose={() => setRecordsOpen(false)}
+        patientId={patient?.id}
+        patientNo={patient?.patient_no}
+        patientName={patient?.full_name || patientName}
+      />
     </div>
   )
 }

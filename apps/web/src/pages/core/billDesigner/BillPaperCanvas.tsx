@@ -25,6 +25,7 @@ import {
   type BandId,
   type Box,
   type Field,
+  type FieldSel,
   type Selection,
   type Shape,
 } from './types'
@@ -34,7 +35,6 @@ import {
   contentWidth,
   defaultBold,
   defaultUnderline,
-  fieldById,
   fitFieldsToWidth,
   keyOf,
   normalizePrintY,
@@ -77,10 +77,12 @@ interface Props {
   detailBoxes: boolean
   shapes: Shape[]
   selection: Selection | null
+  /** Every selected field (Shift+click adds or removes one); includes `selection` when it is a field. */
+  picked: FieldSel[]
   /** Bumped by the parent after it mutates the layout. */
   rev: number
   onBeforeEdit: () => void
-  onSelect: (sel: Selection | null) => void
+  onSelect: (sel: Selection | null, picked?: FieldSel[]) => void
   onGeometryChange: () => void
   onMarginsChange: (l: number, t: number, r: number, b: number) => void
   onUndo: () => void
@@ -100,6 +102,8 @@ interface Rect {
   h: number
 }
 
+type GroupItem = { band: BandId; field: Field; x: number; y: number }
+
 type FieldDrag = {
   kind: 'move' | 'resize'
   band: BandId
@@ -109,7 +113,13 @@ type FieldDrag = {
   y: number
   w: number
   h: number
+  group: GroupItem[]
+  moved: boolean
+  /** Plain click on a field inside a multi-selection: narrow to it if the mouse does not move. */
+  narrowTo: FieldSel | null
 }
+
+const sameField = (a: FieldSel, b: FieldSel) => a.band === b.band && a.id === b.id
 
 type ShapeDrag = {
   index: number
@@ -425,6 +435,42 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     props.onBeforeEdit()
   }
 
+  const groupOf = (refs: FieldSel[]): GroupItem[] =>
+    refs.flatMap((p) => {
+      const field = (bands[p.band] || []).find((f) => String(f.id || '') === p.id)
+      return field ? [{ band: p.band, field, x: num(field.x_mm), y: num(field.y_mm) }] : []
+    })
+
+  /** Moves every field by the same offset, stopping the whole group at the page edge so spacing is kept. */
+  const moveGroup = (group: GroupItem[], dx: number, dy: number) => {
+    const cw = contentWidth(paperW, mL, mR)
+    const yLocked = (g: GroupItem) => g.band === 'columns' && !free
+    const xs = group.map((g) => [-g.x, cw - num(g.field.width_mm, 10) - g.x])
+    const ys = group.filter((g) => !yLocked(g)).map((g) => [-g.y, paperH - 4 - g.y])
+    const lim = (v: number, spans: number[][]) => {
+      if (!spans.length) return v
+      const lo = Math.max(...spans.map((s) => s[0]))
+      const hi = Math.min(...spans.map((s) => s[1]))
+      return lo > hi ? v : Math.min(Math.max(v, lo), hi)
+    }
+    const ddx = lim(dx, xs)
+    const ddy = lim(dy, ys)
+    for (const g of group) {
+      const width = num(g.field.width_mm, 10)
+      g.field.x_mm = r1(Math.min(Math.max(0, g.x + ddx), Math.max(0, cw - width)))
+      g.field.y_mm = yLocked(g) ? r1(g.y) : r1(Math.min(Math.max(0, g.y + ddy), Math.max(0, paperH - 4)))
+    }
+  }
+
+  /** Re-packs rows / columns the way a single-field drop does. */
+  const settleGroup = (group: GroupItem[]) => {
+    if (free) return
+    const cw = contentWidth(paperW, mL, mR)
+    const touched = new Set(group.map((g) => g.band))
+    if (touched.has('columns')) reorderColumnsByX(bands.columns || [], cw)
+    for (const band of touched) if (band !== 'columns') normalizePrintY(bands[band] || [])
+  }
+
   const setMargins = (l: number, t: number, r: number, b: number, reflow = true) => {
     const prevW = paperW - marginsRef.current[0] - marginsRef.current[2]
     const span = 12
@@ -562,7 +608,27 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     }
     shapeDrag.current = null
     editMarked.current = false
-    const box = pl.placed[keyOf(hit.band, String(hit.field.id || ''))]
+    const ref: FieldSel = { kind: 'field', band: hit.band, id: String(hit.field.id || '') }
+    const current = props.picked
+    const isPicked = current.some((p) => sameField(p, ref))
+    let next: FieldSel[]
+    let narrowTo: FieldSel | null = null
+    if (e.shiftKey) {
+      e.preventDefault()
+      if (isPicked) {
+        next = current.filter((p) => !sameField(p, ref))
+        fieldDrag.current = null
+        props.onSelect(next[next.length - 1] || null, next)
+        return
+      }
+      next = [...current, ref]
+    } else if (isPicked && hit.kind === 'move' && current.length > 1) {
+      next = current
+      narrowTo = ref
+    } else {
+      next = [ref]
+    }
+    const box = pl.placed[keyOf(hit.band, ref.id)]
     fieldDrag.current = {
       kind: hit.kind,
       band: hit.band,
@@ -572,8 +638,11 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       y: num(hit.field.y_mm),
       w: num(hit.field.width_mm, 10),
       h: box ? box[3] : num(hit.field.height_mm, 6),
+      group: groupOf(next),
+      moved: false,
+      narrowTo,
     }
-    props.onSelect({ kind: 'field', band: hit.band, id: String(hit.field.id || '') })
+    props.onSelect(ref, next)
   }
 
   const setCursor = (c: string) => {
@@ -633,6 +702,8 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     }
     const dx = (pos.x - fd.start.x) / scale
     const dy = (pos.y - fd.start.y) / scale
+    if (!fd.moved && Math.hypot(pos.x - fd.start.x, pos.y - fd.start.y) < 3) return
+    fd.moved = true
     const field = fd.field
     markEdit()
     const cw = contentWidth(paperW, mL, mR)
@@ -645,10 +716,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       field.font_size_pt = r1(Math.max(6, Math.min(36, (height - 0.7) / (0.3528 * 1.25))))
       if (fd.band === 'columns') field.width = field.width_mm
     } else {
-      const width = num(field.width_mm, fd.w)
-      field.x_mm = r1(Math.min(Math.max(0, fd.x + dx), Math.max(0, cw - width)))
-      if (fd.band === 'columns' && !free) field.y_mm = r1(fd.y)
-      else field.y_mm = r1(Math.min(Math.max(0, fd.y + dy), Math.max(0, paperH - 4)))
+      moveGroup(fd.group, dx, dy)
     }
     force()
   }
@@ -676,17 +744,16 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
     }
     const fd = fieldDrag.current
     if (fd) {
-      const cw = contentWidth(paperW, mL, mR)
-      if (free) {
-        /* keep where it was dropped */
-      } else if (fd.band === 'columns' && fd.kind === 'move') {
-        reorderColumnsByX(bands.columns || [], cw)
-      } else if (fd.band !== 'columns') {
-        normalizePrintY(bands[fd.band] || [])
-      }
       fieldDrag.current = null
-      props.onGeometryChange()
       setCursor('')
+      if (!fd.moved) {
+        if (fd.narrowTo) props.onSelect(fd.narrowTo, [fd.narrowTo])
+        force()
+        return
+      }
+      if (fd.kind === 'move') settleGroup(fd.group)
+      else if (!free && fd.band !== 'columns') normalizePrintY(bands[fd.band] || [])
+      props.onGeometryChange()
       force()
     }
   }
@@ -703,12 +770,8 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
       shape.x_mm = r1(Math.max(0, num(shape.x_mm) + dxStep))
       shape.y_mm = r1(Math.max(0, num(shape.y_mm) + dyStep))
     } else {
-      const field = fieldById(bands, sel.id)
-      if (!field) return
-      const cw = contentWidth(paperW, mL, mR)
-      const width = num(field.width_mm, 10)
-      field.x_mm = r1(Math.min(Math.max(0, num(field.x_mm) + dxStep), Math.max(0, cw - width)))
-      if (sel.band !== 'columns' || free) field.y_mm = r1(Math.max(0, num(field.y_mm) + dyStep))
+      const refs = props.picked.length ? props.picked : [sel]
+      moveGroup(groupOf(refs), dxStep, dyStep)
     }
     editMarked.current = false
     props.onGeometryChange()
@@ -860,7 +923,8 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
         if (!box) continue
         const r = fieldRect(box)
         const fid = String(f.id || '')
-        const isSel = selection?.kind === 'field' && selection.band === band && selection.id === fid
+        const isPrimary = selection?.kind === 'field' && selection.band === band && selection.id === fid
+        const isSel = isPrimary || props.picked.some((p) => p.band === band && p.id === fid)
         const pt = num(f.font_size_pt, 10)
         const family = String(f.font_family || 'Times New Roman').trim() || 'Times New Roman'
         const bold = f.font_bold !== undefined ? !!f.font_bold : defaultBold(f)
@@ -894,7 +958,7 @@ export const BillPaperCanvas = forwardRef<CanvasHandle, Props>(function BillPape
             ) : (
               <span>{previewText(f, band, sample)}</span>
             )}
-            {isSel && <b className="bd-resize" />}
+            {isPrimary && <b className="bd-resize" />}
           </div>,
         )
       }

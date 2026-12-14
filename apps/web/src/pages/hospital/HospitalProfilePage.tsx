@@ -28,6 +28,7 @@ type Profile = {
   medical_shop_gstin?: string | null
   hospital_registration_number?: string | null
   software_id?: string | null
+  pathology_patient_id_required?: boolean
 }
 
 type BackupSettings = {
@@ -61,6 +62,7 @@ const EMPTY: Profile = {
   medical_shop_gstin: '',
   hospital_registration_number: '',
   software_id: '',
+  pathology_patient_id_required: true,
 }
 
 const EMPTY_BACKUP: BackupSettings = {
@@ -216,6 +218,7 @@ export function HospitalProfilePage() {
         medical_shop_gstin: form.medical_shop_gstin?.trim() || null,
         hospital_registration_number: form.hospital_registration_number?.trim() || null,
         software_id: form.software_id?.trim() || null,
+        pathology_patient_id_required: form.pathology_patient_id_required !== false,
       }
       const saved = await api.put<Profile>('/hospital/hospital-profile', payload)
       setForm({ ...EMPTY, ...saved })
@@ -301,6 +304,22 @@ export function HospitalProfilePage() {
             </div>
           ))}
         </div>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12 }}>
+          <input
+            type="checkbox"
+            checked={form.pathology_patient_id_required !== false}
+            onChange={(e) =>
+              setForm((prev) => ({ ...prev, pathology_patient_id_required: e.target.checked }))
+            }
+          />
+          <span>
+            Pathology bill requires patient ID
+            <div className="hint">
+              On by default. Turn this off when the hospital wants to type a patient name on the
+              pathology bill without creating a patient ID.
+            </div>
+          </span>
+        </label>
         <div className="hms-actions">
           <button className="hms-btn hms-btn-primary" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save'}

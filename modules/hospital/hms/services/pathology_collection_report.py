@@ -556,8 +556,8 @@ class PathologyCollectionReportService:
             amount = Decimal(str(bill.net_amount or 0))
             if amount < 0:
                 amount = Decimal("0")
-            patient_no = bill.patient.patient_no if bill.patient else "—"
-            patient_name = bill.patient.full_name if bill.patient else "—"
+            patient_no = bill.display_patient_no()
+            patient_name = bill.display_patient_name()
             raw_rows.append(
                 (
                     bill.doctor_id,
@@ -648,8 +648,8 @@ class PathologyCollectionReportService:
             amount = self._line_amount(line)
             if amount <= 0:
                 continue
-            patient_no = bill.patient.patient_no if bill.patient else "—"
-            patient_name = bill.patient.full_name if bill.patient else "—"
+            patient_no = bill.display_patient_no()
+            patient_name = bill.display_patient_name()
             rate = Decimal(str(line.rate or 0))
             raw_rows.append(
                 (
@@ -747,8 +747,8 @@ class PathologyCollectionReportService:
             amount = self._line_amount(line)
             if amount <= 0:
                 continue
-            patient_no = bill.patient.patient_no if bill.patient else "—"
-            patient_name = bill.patient.full_name if bill.patient else "—"
+            patient_no = bill.display_patient_no()
+            patient_name = bill.display_patient_name()
             raw_rows.append(
                 (
                     doctor_id,

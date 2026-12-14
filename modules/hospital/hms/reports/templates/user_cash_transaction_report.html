@@ -18,8 +18,7 @@
   th { background: #f1f5f9; }
   col.bill-no { width: 13%; }
   col.patient-id { width: 14%; }
-  col.name { width: 43%; }
-  col.status { width: 10%; }
+  col.name { width: 53%; }
   col.amount { width: 10%; }
   td.amount, th.amount { text-align: right; }
   .subtotal, .grand-total, .overall-total, .day-total {
@@ -101,7 +100,6 @@
             <col class="bill-no">
             <col class="patient-id">
             <col class="name">
-            <col class="status">
             <col class="amount">
           </colgroup>
           <thead>
@@ -109,7 +107,6 @@
               <th>Bill No</th>
               <th>Patient Id</th>
               <th>Name</th>
-              <th>Status</th>
               <th class="amount">Bill Amount</th>
             </tr>
           </thead>
@@ -119,7 +116,6 @@
               <td>{{ row.bill_no }}</td>
               <td>{{ row.patient_no }}</td>
               <td>{{ row.patient_name }}</td>
-              <td>{% if row.is_cancelled %}CANCELLED{% endif %}</td>
               <td class="amount">{{ row.amount }}</td>
             </tr>
             {% endfor %}

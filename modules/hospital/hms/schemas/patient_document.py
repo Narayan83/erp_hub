@@ -12,6 +12,10 @@ class PatientDocumentCreate(BaseModel):
     remarks: str | None = None
     page_count: int = Field(default=1, ge=1)
     original_name: str | None = Field(None, max_length=255)
+    source: str = "SCAN"
+    doctor_id: str | None = None
+    opd_bill_id: str | None = None
+    single_service_bill_id: str | None = None
 
 
 class PatientDocumentRead(ORMModel):
@@ -30,6 +34,12 @@ class PatientDocumentRead(ORMModel):
     document_date: date
     remarks: str | None
     is_active: bool
+    source: str = "SCAN"
+    doctor_id: str | None = None
+    doctor_name: str | None = None
+    opd_bill_id: str | None = None
+    single_service_bill_id: str | None = None
+    entered_by_user_id: str | None = None
     viewed_by_current_doctor: bool = False
     viewed_at: datetime | None = None
     created_at: datetime

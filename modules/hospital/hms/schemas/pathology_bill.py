@@ -23,7 +23,8 @@ class PathologyBillLineCreate(BaseModel):
 
 
 class PathologyBillCreate(BaseModel):
-    patient_id: str
+    patient_id: str | None = None
+    walk_in_name: str | None = Field(None, max_length=200)
     doctor_id: str | None = None
     referring_doctor: str | None = Field(None, max_length=150)
     payment_mode_id: str | None = None
@@ -38,6 +39,13 @@ class PathologyBillCreate(BaseModel):
     sample_date: date | None = None
     sample_no: str | None = Field(None, max_length=30)
     lines: list[PathologyBillLineCreate] = Field(default_factory=list)
+
+    @field_validator("patient_id", "walk_in_name", mode="before")
+    @classmethod
+    def blank_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class PathologyBillUpdate(BaseModel):
@@ -117,7 +125,7 @@ class PathologyBillRead(ORMModel):
     id: str
     bill_no: str
     bill_date: date
-    patient_id: str
+    patient_id: str | None = None
     patient_no: str | None = None
     patient_name: str | None = None
     patient_gender: str | None = None

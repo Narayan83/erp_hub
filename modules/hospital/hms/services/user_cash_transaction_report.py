@@ -350,11 +350,7 @@ class UserCashTransactionReportService:
                     user_id=bill.created_by_user_id,
                     doc_no=bill.bill_no,
                     patient_no=patient.patient_no if patient else "",
-                    patient_name=self._patient_name(
-                        [patient.first_name, patient.middle_name, patient.last_name]
-                        if patient
-                        else []
-                    ),
+                    patient_name=bill.display_patient_name(),
                     payment_mode_id=bill.payment_mode.id if bill.payment_mode else None,
                     payment_mode_name=bill.payment_mode.name if bill.payment_mode else "—",
                     amount=Decimal(str(bill.net_amount)),
@@ -520,6 +516,7 @@ class UserCashTransactionReportService:
         ):
             rows.extend(await fetch(user_ids, from_date, to_date))
 
+        rows = [row for row in rows if not row.is_cancelled]
         if mode_filter_id:
             rows = [row for row in rows if row.payment_mode_id == mode_filter_id]
 

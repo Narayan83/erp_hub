@@ -50,6 +50,27 @@ DOCUMENT_NAMES: dict[str, str] = {
     "CONSOLIDATED_STOCK_REPORT": "Consolidated Stock Report",
 }
 
+# The designer lists menu codes. These menus print one of the documents above.
+MENU_DOCUMENT_ALIASES: dict[str, str] = {
+    "BILLING": "OPD_BILL",
+    "OPD_BILL_REPRINT": "OPD_BILL",
+    "IPD_BILL_REPRINT": "IPD_BILL",
+    "IN_PATIENT_DISCHARGE": "IPD_BILL",
+    "PATHOLOGY_BILL_REPRINT": "PATHOLOGY_BILL",
+    "PATHOLOGY_WORK_LIST": "PATHOLOGY_REPORT",
+    "MEDICINE_SALE_BILL": "PHARMACY_SALE_BILL",
+    "MEDICINE_SALES_RETURN": "PHARMACY_SALE_BILL",
+    "MEDICINE_PURCHASE_BILL_109": "PHARMACY_PURCHASE_BILL",
+    "MEDICINE_PURCHASE_RETURN": "PHARMACY_PURCHASE_BILL",
+    "ADVANCE_COLLECTION": "ADVANCE_RECEIPT",
+    "ADVANCE_REPRINT": "ADVANCE_RECEIPT",
+    "DIAGNOSE_MANAGEMENT": "DISCHARGE_SUMMARY",
+    "USER_WISE_CASH_TRANSACTION_REPORT": "USER_CASH_REPORT",
+    "DOCTOR_WISE_COLLECTION_REPORT": "DOCTOR_COLLECTION",
+    "PATHOLOGY_DOCTOR_WISE_COLLECTION_REPORT": "PATHOLOGY_DOCTOR_COLLECTION",
+    "TOKEN_NUMBER_USERWISE_REPORT": "TOKEN_USERWISE_REPORT",
+}
+
 # PrintConfig.code is varchar(40). SSO + 32 hex digits of the option id fits.
 _SSO_LAYOUT_RE = re.compile(r"^SSO([0-9A-F]{32})$")
 
@@ -183,7 +204,44 @@ REPORT_FIELDS: list[dict[str, Any]] = [
     {"id": "grand_total", "label": "Grand total", "band": "totals"},
 ]
 
-FIELD_CATALOG: list[dict[str, Any]] = BILL_CATALOG + REPORT_FIELDS
+# Medicine line and total fields. Offered (hidden) on the pharmacy bills only.
+PHARMACY_FIELDS: list[dict[str, Any]] = [
+    {"id": "batch_no", "label": "Batch", "band": "columns", "align": "left", "width": 12},
+    {"id": "expiry_date", "label": "Expiry", "band": "columns", "align": "center", "width": 12},
+    {"id": "line_amount", "label": "Gross", "band": "columns", "align": "right", "width": 12},
+    {"id": "disc_percent", "label": "Disc %", "band": "columns", "align": "right", "width": 8},
+    {"id": "disc_amount", "label": "Disc amt", "band": "columns", "align": "right", "width": 10},
+    {"id": "special_disc_percent", "label": "Spl disc %", "band": "columns", "align": "right", "width": 9},
+    {"id": "special_disc_amount", "label": "Spl disc amt", "band": "columns", "align": "right", "width": 10},
+    {"id": "cash_disc_percent", "label": "Cash disc %", "band": "columns", "align": "right", "width": 9},
+    {"id": "cash_disc_amount", "label": "Cash disc amt", "band": "columns", "align": "right", "width": 10},
+    {"id": "tax_percent", "label": "Tax %", "band": "columns", "align": "right", "width": 8},
+    {"id": "tax_amount", "label": "Tax amt", "band": "columns", "align": "right", "width": 10},
+    {"id": "special_discount_total", "label": "Special discount", "band": "totals"},
+    {"id": "cash_discount_total", "label": "Cash discount", "band": "totals"},
+]
+
+_PURCHASE_ONLY_FIELDS = {
+    "special_disc_percent",
+    "special_disc_amount",
+    "cash_disc_percent",
+    "cash_disc_amount",
+    "special_discount_total",
+    "cash_discount_total",
+}
+_PHARMACY_PURCHASE_OPTIONAL: dict[str, list[str]] = {
+    "columns": [row["id"] for row in PHARMACY_FIELDS if row["band"] == "columns"] + ["unit", "schedule"],
+    "totals": [row["id"] for row in PHARMACY_FIELDS if row["band"] == "totals"],
+}
+_PHARMACY_OPTIONAL: dict[str, dict[str, list[str]]] = {
+    "PHARMACY_PURCHASE_BILL": _PHARMACY_PURCHASE_OPTIONAL,
+    "PHARMACY_SALE_BILL": {
+        band: [fid for fid in ids if fid not in _PURCHASE_ONLY_FIELDS]
+        for band, ids in _PHARMACY_PURCHASE_OPTIONAL.items()
+    },
+}
+
+FIELD_CATALOG: list[dict[str, Any]] = BILL_CATALOG + REPORT_FIELDS + PHARMACY_FIELDS
 
 # Totals "amount" and columns don't share ids across bands — catalog ids must be unique
 # per band. The totals amount uses id "receipt_amount" to avoid clashing with column "amount".
@@ -440,6 +498,8 @@ def layout_family(code: str) -> str:
         return "SHORT_BILL"
     if code_u in DOCUMENT_NAMES:
         return code_u
+    if code_u in MENU_DOCUMENT_ALIASES:
+        return MENU_DOCUMENT_ALIASES[code_u]
     return "GENERIC_DOCUMENT"
 
 
@@ -715,6 +775,26 @@ def _default_band(code: str, band: str) -> list[dict[str, Any]]:
                 row,
             )
         )
+        seen.add(row["id"])
+    if code in _PHARMACY_OPTIONAL:
+        for fid in _PHARMACY_OPTIONAL[code].get(band, []):
+            row = index.get((band, fid))
+            if not row or fid in seen or fid in visible:
+                continue
+            seen.add(fid)
+            fields.append(
+                _clean_field(
+                    {
+                        "id": fid,
+                        "band": band,
+                        "visible": False,
+                        "label": _field_label_for_active_product(fid, row["label"]),
+                        "align": row.get("align") or "left",
+                        "width": row.get("width"),
+                    },
+                    row,
+                )
+            )
     return [field for field in fields if field]
 
 
