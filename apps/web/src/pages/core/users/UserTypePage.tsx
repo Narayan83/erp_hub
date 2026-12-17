@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../../api/client'
-import '../billing/hms-master.css'
+import '../../hospital/billing/hms-master.css'
 
 type Mode = 'Create' | 'Modify' | 'Delete'
 
@@ -8,13 +8,31 @@ type UserType = {
   id: string
   code: string
   name: string
-  maps_to_doctor: boolean
+  maps_to_doctor?: boolean
   is_active?: boolean
 }
 
 const EMPTY = { code: '', name: '', mapsToDoctor: false }
 
-export function UserTypePage() {
+function slugify(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+/**
+ * Shared User Type screen for every product.
+ * apiBase '' → core /user-types; '/hospital' → Hospital's doctor-aware API.
+ */
+export function UserTypePage({
+  apiBase = '',
+  doctorMapping = false,
+}: {
+  apiBase?: string
+  doctorMapping?: boolean
+}) {
   const [mode, setMode] = useState<Mode>('Create')
   const [rows, setRows] = useState<UserType[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -24,13 +42,14 @@ export function UserTypePage() {
   const [busy, setBusy] = useState(false)
 
   async function load() {
-    const data = await api.get<UserType[]>('/hospital/user-types')
+    const data = await api.get<UserType[]>(`${apiBase}/user-types`)
     setRows(data.filter((row) => row.is_active !== false))
   }
 
   useEffect(() => {
     void load().catch((e) => setError(e instanceof Error ? e.message : String(e)))
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase])
 
   const selected = useMemo(() => rows.find((row) => row.id === selectedId) || null, [rows, selectedId])
 
@@ -62,7 +81,7 @@ export function UserTypePage() {
       if (!window.confirm(`Deactivate ${selected?.name || 'this user type'}?`)) return
       setBusy(true)
       try {
-        await api.delete(`/hospital/user-types/${selectedId}`)
+        await api.delete(`${apiBase}/user-types/${selectedId}`)
         setOk('User type deactivated')
         clearForm()
         setMode('Create')
@@ -84,17 +103,19 @@ export function UserTypePage() {
     }
     setBusy(true)
     try {
+      const code = form.code.trim() || slugify(form.name)
       if (mode === 'Modify') {
-        await api.patch(`/hospital/user-types/${selectedId}`, {
+        await api.patch(`${apiBase}/user-types/${selectedId}`, {
           name: form.name.trim(),
-          maps_to_doctor: form.mapsToDoctor,
+          ...(doctorMapping ? { maps_to_doctor: form.mapsToDoctor } : { code }),
         })
         setOk('User type updated')
       } else {
-        await api.post('/hospital/user-types', {
-          code: form.code.trim() || null,
+        await api.post(`${apiBase}/user-types`, {
+          // Hospital accepts a blank code; core/generp generate from name.
+          code: doctorMapping ? form.code.trim() || null : code,
           name: form.name.trim(),
-          maps_to_doctor: form.mapsToDoctor,
+          ...(doctorMapping ? { maps_to_doctor: form.mapsToDoctor } : {}),
         })
         setOk('User type created')
         clearForm()
@@ -112,7 +133,9 @@ export function UserTypePage() {
   return (
     <div className="hms-page">
       <h1>User Type Creation</h1>
-      <p className="hint">Check Is Doctor when logins of this type must be mapped to one doctor.</p>
+      {doctorMapping && (
+        <p className="hint">Check Is Doctor when logins of this type must be mapped to one doctor.</p>
+      )}
       {error && <div className="hms-error">{error}</div>}
       {ok && <div className="hms-ok">{ok}</div>}
       <div className="hms-toolbar">
@@ -121,11 +144,7 @@ export function UserTypePage() {
           className="hms-field"
           style={{ width: 140 }}
           value={mode}
-          onChange={(e) => {
-            setError(null)
-            setOk(null)
-            setMode(e.target.value as Mode)
-          }}
+          onChange={(e) => setMode(e.target.value as Mode)}
         >
           <option>Create</option>
           <option>Modify</option>
@@ -176,18 +195,26 @@ export function UserTypePage() {
               onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))}
             />
           </div>
-          <div className="hms-field-wrap">
-            <label>Is Doctor</label>
-            <input
-              type="checkbox"
-              disabled={locked}
-              checked={form.mapsToDoctor}
-              onChange={(e) => setForm((current) => ({ ...current, mapsToDoctor: e.target.checked }))}
-            />
-          </div>
+          {doctorMapping && (
+            <div className="hms-field-wrap">
+              <label>Is Doctor</label>
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={form.mapsToDoctor}
+                onChange={(e) =>
+                  setForm((current) => ({ ...current, mapsToDoctor: e.target.checked }))
+                }
+              />
+            </div>
+          )}
         </div>
         <div className="hms-actions">
-          <button className={`hms-btn ${mode === 'Delete' ? 'hms-btn-danger' : 'hms-btn-primary'}`} type="submit" disabled={busy}>
+          <button
+            className={`hms-btn ${mode === 'Delete' ? 'hms-btn-danger' : 'hms-btn-primary'}`}
+            type="submit"
+            disabled={busy}
+          >
             {busy ? '…' : mode === 'Create' ? 'Save' : mode === 'Modify' ? 'Update' : 'Delete'}
           </button>
           <button
@@ -209,7 +236,7 @@ export function UserTypePage() {
             <tr>
               <th>Code</th>
               <th>Name</th>
-              <th>Is Doctor</th>
+              {doctorMapping && <th>Is Doctor</th>}
             </tr>
           </thead>
           <tbody>
@@ -224,12 +251,12 @@ export function UserTypePage() {
               >
                 <td>{row.code}</td>
                 <td>{row.name}</td>
-                <td>{row.maps_to_doctor ? 'Yes' : 'No'}</td>
+                {doctorMapping && <td>{row.maps_to_doctor ? 'Yes' : 'No'}</td>}
               </tr>
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={3}>No user types.</td>
+                <td colSpan={doctorMapping ? 3 : 2}>No user types.</td>
               </tr>
             )}
           </tbody>

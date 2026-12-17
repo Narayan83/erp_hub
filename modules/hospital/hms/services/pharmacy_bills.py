@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.hospital.hms.models.patient import Patient
+from modules.hospital.hms.models.user import User
 from modules.hospital.hms.models.pharmacy import (
     PharmacyPurchaseBill,
     PharmacyPurchaseBillLine,
@@ -40,6 +41,7 @@ from modules.hospital.hms.schemas.pharmacy import (
     PharmacyStockLookup,
     PharmacyStockRow,
 )
+from modules.hospital.hms.services.audit import menu_label, record_audit
 from modules.hospital.hms.services.bill_number import BillNumberService
 
 
@@ -77,7 +79,7 @@ class PharmacyBillService:
             item_code=item.code,
             item_name=item.name,
             stock_qty=stock_qty,
-            rate=item.sale_rate or item.mrp,
+            rate=item.sale_rate,
         )
 
     async def stock_batches(self, code: str, item_type: str = "MD") -> list[PharmacyBatchStock]:
@@ -87,7 +89,7 @@ class PharmacyBillService:
             item = matches[0] if matches else None
         if not item or not item.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-        sale_rate = item.sale_rate or item.mrp
+        sale_rate = item.sale_rate
         rows: list[PharmacyBatchStock] = []
         for entry in await stock_batches_for_item(self.session, item.id):
             rate = sale_rate if sale_rate is not None else entry.get("purchase_rate")
@@ -115,7 +117,9 @@ class PharmacyBillService:
             for row in await returnable_sale_batches_for_item(self.session, item.id)
         ]
 
-    async def create_sale_bill(self, data: PharmacySaleBillCreate) -> PharmacySaleBillRead:
+    async def create_sale_bill(
+        self, data: PharmacySaleBillCreate, user: User | None = None, menu_code: str | None = None
+    ) -> PharmacySaleBillRead:
         bill_kind = (data.bill_kind or "sale").strip().lower()
         if bill_kind not in {"sale", "return"}:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid bill kind")
@@ -128,37 +132,8 @@ class PharmacyBillService:
 
         lines_data = await self._resolve_sale_lines(data.lines)
         if bill_kind == "return":
-            requested: dict[tuple[str, str], int] = {}
-            returnable: dict[tuple[str, str], int] = {}
-            for line in lines_data:
-                item = line["item"]
-                batch = (line.get("batch_no") or "").strip()
-                key = (item.id, batch)
-                requested[key] = requested.get(key, 0) + int(line["quantity"])
-                if not any(existing[0] == item.id for existing in returnable):
-                    for row in await returnable_sale_batches_for_item(self.session, item.id):
-                        returnable[(item.id, (row.get("batch_no") or "").strip())] = int(
-                            row.get("stock_qty") or 0
-                        )
-            for key, quantity in requested.items():
-                available = returnable.get(key, 0)
-                if quantity > available:
-                    item = next(line["item"] for line in lines_data if line["item"].id == key[0])
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=(
-                            f"Only {available} of {item.code} batch {key[1] or 'unbatched'} "
-                            f"is available to return"
-                        ),
-                    )
-        gross = sum(line["line_net"] for line in lines_data)
-        discount = Decimal(str(data.discount_amount or 0))
-        subtotal = gross - discount
-        if subtotal < 0:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Net amount cannot be negative")
-        rounded_net = subtotal.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        round_off = Decimal(str(data.round_off if data.round_off is not None else rounded_net - subtotal))
-        net = subtotal + round_off
+            await self._check_returnable_sale(lines_data)
+        gross, discount, round_off, net = self._bill_totals(lines_data, data, sale_rounding=True)
 
         bill_no = await self.number_svc.generate_pharmacy_sale_bill_no(bill_date)
         bill = PharmacySaleBill(
@@ -202,6 +177,7 @@ class PharmacyBillService:
                     factor=line["factor"],
                     batch_no=line.get("batch_no"),
                     expiry_date=line.get("expiry_date"),
+                    mrp=line["mrp"],
                     rate=line["rate"],
                     quantity=line["quantity"],
                     tax_percent=line["tax_percent"],
@@ -216,9 +192,14 @@ class PharmacyBillService:
             )
         await self.session.flush()
         saved = await self.sale_repo.get_with_lines(bill.id)
+        await self._audit_bill(
+            user, "CREATE", menu_code, "pharmacy_sale_bill", saved, {"after": self._bill_snapshot(saved)}
+        )
         return PharmacySaleBillRead.model_validate(saved)
 
-    async def create_purchase_bill(self, data: PharmacyPurchaseBillCreate) -> PharmacyPurchaseBillRead:
+    async def create_purchase_bill(
+        self, data: PharmacyPurchaseBillCreate, user: User | None = None, menu_code: str | None = None
+    ) -> PharmacyPurchaseBillRead:
         bill_kind = (data.bill_kind or "purchase").strip().lower()
         if bill_kind not in {"purchase", "return"}:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid bill kind")
@@ -234,25 +215,9 @@ class PharmacyBillService:
         )
 
         if bill_kind == "return":
-            purchased = await purchased_qty_by_item(self.session)
-            sold = await sold_qty_by_item(self.session)
-            for line in lines_data:
-                item = line["item"]
-                stock = purchased.get(item.id, 0) - sold.get(item.id, 0)
-                qty = int(line["quantity"])
-                if qty > stock:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Insufficient stock for {item.code} (available {stock}, return {qty})",
-                    )
+            await self._check_purchase_return(lines_data)
 
-        gross = sum(line["line_net"] for line in lines_data)
-        discount = Decimal(str(data.discount_amount or 0))
-        subtotal = gross - discount
-        if subtotal < 0:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Net amount cannot be negative")
-        round_off = Decimal(str(data.round_off or 0))
-        net = subtotal + round_off
+        gross, discount, round_off, net = self._bill_totals(lines_data, data, sale_rounding=False)
         bill_no = await self.number_svc.generate_pharmacy_purchase_bill_no(bill_date)
         if bill_kind == "return" and not bill_no.upper().startswith("PR"):
             # Keep same series; mark in remarks for clarity.
@@ -291,6 +256,7 @@ class PharmacyBillService:
                     item_code=line["item"].code,
                     item_name=line["item"].name,
                     unit=line["item"].unit,
+                    mrp=line["mrp"],
                     rate=line["rate"],
                     quantity=line["quantity"],
                     nos=line["nos"],
@@ -313,6 +279,9 @@ class PharmacyBillService:
             )
         await self.session.flush()
         saved = await self.purchase_repo.get_with_lines(bill.id)
+        await self._audit_bill(
+            user, "CREATE", menu_code, "pharmacy_purchase_bill", saved, {"after": self._bill_snapshot(saved)}
+        )
         return PharmacyPurchaseBillRead.model_validate(saved)
 
     async def create_indent(self, data: PharmacyIndentCreate) -> PharmacySaleBillRead:
@@ -357,6 +326,223 @@ class PharmacyBillService:
         if not bill:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase bill not found")
         return PharmacyPurchaseBillRead.model_validate(bill)
+
+    async def update_sale_bill(
+        self,
+        bill_id: str,
+        data: PharmacySaleBillCreate,
+        user: User | None = None,
+        menu_code: str | None = None,
+    ) -> PharmacySaleBillRead:
+        bill = await self.sale_repo.get_with_lines(bill_id)
+        if not bill:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale bill not found")
+        before = self._bill_snapshot(bill)
+        bill_kind = bill.bill_kind
+
+        bill_date = data.bill_date or date.today()
+        patient_name = data.patient_name
+        if data.patient_id:
+            patient = await self.session.get(Patient, data.patient_id)
+            if patient:
+                patient_name = patient_name or patient.full_name
+
+        lines_data = await self._resolve_sale_lines(data.lines)
+        if bill_kind == "return":
+            await self._check_returnable_sale(lines_data, own_bill=bill)
+        gross, discount, round_off, net = self._bill_totals(lines_data, data, sale_rounding=True)
+
+        bill.bill_date = bill_date
+        bill.patient_id = data.patient_id
+        bill.patient_name = patient_name
+        bill.doctor_id = data.doctor_id
+        bill.doctor_name = (data.doctor_name or "").strip() or None
+        bill.scheme = (data.scheme or "").strip() or None
+        bill.payment_mode_id = data.payment_mode_id
+        bill.is_cash = data.is_cash
+        bill.gross_amount = gross
+        bill.discount_amount = discount
+        bill.round_off = round_off
+        bill.net_amount = net
+        bill.address1 = (data.address1 or "").strip() or None
+        bill.address2 = (data.address2 or "").strip() or None
+        bill.address3 = (data.address3 or "").strip() or None
+        bill.remarks = (
+            f"SALES RETURN. {data.remarks}" if bill_kind == "return" and data.remarks
+            else "SALES RETURN" if bill_kind == "return"
+            else data.remarks
+        )
+
+        for old_line in list(bill.lines):
+            await self.session.delete(old_line)
+        await self.session.flush()
+        for index, line in enumerate(lines_data):
+            item = line["item"]
+            self.session.add(
+                PharmacySaleBillLine(
+                    bill_id=bill.id,
+                    item_id=item.id,
+                    item_code=item.code,
+                    item_name=item.name,
+                    unit=item.unit,
+                    schedule=item.schedule,
+                    nos=line["nos"],
+                    factor=line["factor"],
+                    batch_no=line.get("batch_no"),
+                    expiry_date=line.get("expiry_date"),
+                    mrp=line["mrp"],
+                    rate=line["rate"],
+                    quantity=line["quantity"],
+                    tax_percent=line["tax_percent"],
+                    tax_amount=line["tax_amount"],
+                    amount=line["amount"],
+                    line_discount_percent=line["line_discount_percent"],
+                    line_discount_amount=line["line_discount_amount"],
+                    line_net=line["line_net"],
+                    user1=line.get("user1"),
+                    sort_order=index,
+                )
+            )
+        await self.session.flush()
+        saved = await self.sale_repo.get_with_lines(bill.id)
+        await self._audit_bill(
+            user,
+            "UPDATE",
+            menu_code,
+            "pharmacy_sale_bill",
+            saved,
+            {"before": before, "after": self._bill_snapshot(saved)},
+        )
+        return PharmacySaleBillRead.model_validate(saved)
+
+    async def delete_sale_bill(
+        self, bill_id: str, user: User | None = None, menu_code: str | None = None
+    ) -> PharmacySaleBillRead:
+        bill = await self.sale_repo.get_with_lines(bill_id)
+        if not bill:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale bill not found")
+        before = self._bill_snapshot(bill)
+        saved = PharmacySaleBillRead.model_validate(bill)
+        bill.is_active = False
+        await self.session.flush()
+        await self._audit_bill(user, "DELETE", menu_code, "pharmacy_sale_bill", bill, {"before": before})
+        return saved
+
+    async def update_purchase_bill(
+        self,
+        bill_id: str,
+        data: PharmacyPurchaseBillCreate,
+        user: User | None = None,
+        menu_code: str | None = None,
+    ) -> PharmacyPurchaseBillRead:
+        bill = await self.purchase_repo.get_with_lines(bill_id)
+        if not bill:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase bill not found")
+        before = self._bill_snapshot(bill)
+        bill_kind = bill.bill_kind
+
+        if data.supplier_id:
+            supplier = await self.supplier_repo.get_by_id(data.supplier_id)
+            if not supplier or not supplier.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid supplier")
+
+        bill_date = data.bill_date or date.today()
+        lines_data = await self._resolve_sale_lines(
+            data.lines, default_rate_field="purchase_rate", purchase_discounts=True
+        )
+        if bill_kind == "return":
+            await self._check_purchase_return(lines_data, own_bill=bill)
+        gross, discount, round_off, net = self._bill_totals(lines_data, data, sale_rounding=False)
+
+        remarks = data.remarks
+        if bill_kind == "return":
+            prefix = "PURCHASE RETURN"
+            remarks = f"{prefix}. {remarks}" if remarks else prefix
+
+        bill.bill_date = bill_date
+        bill.supplier_id = data.supplier_id
+        bill.invoice_no = data.invoice_no
+        bill.gross_amount = gross
+        bill.discount_amount = discount
+        bill.special_discount_amount = sum(
+            (line["special_discount_amount"] for line in lines_data), Decimal("0")
+        )
+        bill.cash_discount_amount = sum(
+            (line["cash_discount_amount"] for line in lines_data), Decimal("0")
+        )
+        bill.round_off = round_off
+        bill.net_amount = net
+        bill.remarks = remarks
+
+        for old_line in list(bill.lines):
+            await self.session.delete(old_line)
+        await self.session.flush()
+        for index, line in enumerate(lines_data):
+            self.session.add(
+                PharmacyPurchaseBillLine(
+                    bill_id=bill.id,
+                    item_id=line["item"].id,
+                    item_code=line["item"].code,
+                    item_name=line["item"].name,
+                    unit=line["item"].unit,
+                    mrp=line["mrp"],
+                    rate=line["rate"],
+                    quantity=line["quantity"],
+                    nos=line["nos"],
+                    factor=line["factor"],
+                    tax_percent=line["tax_percent"],
+                    tax_amount=line["tax_amount"],
+                    amount=line["amount"],
+                    line_discount_percent=line["line_discount_percent"],
+                    line_discount_amount=line["line_discount_amount"],
+                    special_discount_percent=line["special_discount_percent"],
+                    special_discount_amount=line["special_discount_amount"],
+                    cash_discount_percent=line["cash_discount_percent"],
+                    cash_discount_amount=line["cash_discount_amount"],
+                    line_net=line["line_net"],
+                    user1=line.get("user1"),
+                    batch_no=line.get("batch_no"),
+                    expiry_date=line.get("expiry_date"),
+                    sort_order=index,
+                )
+            )
+        await self.session.flush()
+        saved = await self.purchase_repo.get_with_lines(bill.id)
+        party_name = None
+        if saved.supplier_id:
+            supplier = await self.supplier_repo.get_by_id(saved.supplier_id)
+            party_name = supplier.name if supplier else None
+        await self._audit_bill(
+            user,
+            "UPDATE",
+            menu_code,
+            "pharmacy_purchase_bill",
+            saved,
+            {
+                "before": before,
+                "after": self._bill_snapshot(saved, party_name=party_name),
+            },
+        )
+        return PharmacyPurchaseBillRead.model_validate(saved)
+
+    async def delete_purchase_bill(
+        self, bill_id: str, user: User | None = None, menu_code: str | None = None
+    ) -> PharmacyPurchaseBillRead:
+        bill = await self.purchase_repo.get_with_lines(bill_id)
+        if not bill:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase bill not found")
+        party_name = None
+        if bill.supplier_id:
+            supplier = await self.supplier_repo.get_by_id(bill.supplier_id)
+            party_name = supplier.name if supplier else None
+        before = self._bill_snapshot(bill, party_name=party_name)
+        saved = PharmacyPurchaseBillRead.model_validate(bill)
+        bill.is_active = False
+        await self.session.flush()
+        await self._audit_bill(
+            user, "DELETE", menu_code, "pharmacy_purchase_bill", bill, {"before": before}
+        )
+        return saved
 
     async def list_sale_bills(
         self,
@@ -528,6 +714,112 @@ class PharmacyBillService:
             )
         return rows
 
+    @staticmethod
+    def _bill_totals(lines_data, data, *, sale_rounding: bool):
+        gross = sum(line["line_net"] for line in lines_data)
+        discount = Decimal(str(data.discount_amount or 0))
+        subtotal = gross - discount
+        if subtotal < 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Net amount cannot be negative")
+        if sale_rounding:
+            rounded_net = subtotal.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            round_off = Decimal(
+                str(data.round_off if data.round_off is not None else rounded_net - subtotal)
+            )
+        else:
+            round_off = Decimal(str(data.round_off or 0))
+        return gross, discount, round_off, subtotal + round_off
+
+    async def _check_returnable_sale(self, lines_data, own_bill=None) -> None:
+        requested: dict[tuple[str, str], int] = {}
+        returnable: dict[tuple[str, str], int] = {}
+        for line in lines_data:
+            item = line["item"]
+            batch = (line.get("batch_no") or "").strip()
+            requested[(item.id, batch)] = requested.get((item.id, batch), 0) + int(line["quantity"])
+            if not any(existing[0] == item.id for existing in returnable):
+                for row in await returnable_sale_batches_for_item(self.session, item.id):
+                    returnable[(item.id, (row.get("batch_no") or "").strip())] = int(
+                        row.get("stock_qty") or 0
+                    )
+        if own_bill is not None:
+            for old_line in own_bill.lines:
+                key = (old_line.item_id, (old_line.batch_no or "").strip())
+                returnable[key] = returnable.get(key, 0) + int(old_line.quantity)
+        for key, quantity in requested.items():
+            available = returnable.get(key, 0)
+            if quantity > available:
+                item = next(line["item"] for line in lines_data if line["item"].id == key[0])
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Only {available} of {item.code} batch {key[1] or 'unbatched'} "
+                        f"is available to return"
+                    ),
+                )
+
+    async def _check_purchase_return(self, lines_data, own_bill=None) -> None:
+        requested: dict[str, int] = {}
+        for line in lines_data:
+            requested[line["item"].id] = requested.get(line["item"].id, 0) + int(line["quantity"])
+        purchased = await purchased_qty_by_item(self.session)
+        sold = await sold_qty_by_item(self.session)
+        own_qty: dict[str, int] = {}
+        if own_bill is not None:
+            for old_line in own_bill.lines:
+                own_qty[old_line.item_id] = own_qty.get(old_line.item_id, 0) + int(old_line.quantity)
+        for item_id, qty in requested.items():
+            item = next(line["item"] for line in lines_data if line["item"].id == item_id)
+            stock = purchased.get(item.id, 0) - sold.get(item.id, 0) + own_qty.get(item.id, 0)
+            if qty > stock:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Insufficient stock for {item.code} (available {stock}, return {qty})",
+                )
+
+    @staticmethod
+    def _bill_snapshot(bill, *, party_name: str | None = None) -> dict:
+        return {
+            "bill_no": bill.bill_no,
+            "bill_date": bill.bill_date.isoformat() if bill.bill_date else None,
+            "bill_kind": bill.bill_kind,
+            "party_name": party_name or getattr(bill, "patient_name", None),
+            "invoice_no": getattr(bill, "invoice_no", None),
+            "gross_amount": str(bill.gross_amount),
+            "discount_amount": str(bill.discount_amount),
+            "net_amount": str(bill.net_amount),
+            "remarks": bill.remarks,
+            "lines": [
+                {
+                    "item_code": line.item_code,
+                    "item_name": line.item_name,
+                    "batch_no": line.batch_no,
+                    "expiry_date": line.expiry_date.isoformat() if line.expiry_date else None,
+                    "quantity": line.quantity,
+                    "rate": str(line.rate),
+                    "line_net": str(line.line_net),
+                }
+                for line in sorted(bill.lines, key=lambda l: l.sort_order or 0)
+            ],
+        }
+
+    async def _audit_bill(self, user, action, menu_code, entity_type, bill, details) -> None:
+        label = menu_label(menu_code) or entity_type.replace("_", " ").title()
+        await record_audit(
+            self.session,
+            user=user,
+            action=action,
+            menu_code=menu_code,
+            entity_type=entity_type,
+            entity_id=bill.id,
+            ref_no=bill.bill_no,
+            summary=(
+                f"{action.title()} {label} {bill.bill_no} · net {bill.net_amount} "
+                f"· {len(details.get('after', {}).get('lines') or details.get('before', {}).get('lines') or [])} line(s)"
+            ),
+            details=details,
+        )
+
     async def _resolve_sale_lines(
         self, lines, *, default_rate_field: str = "sale_rate", purchase_discounts: bool = False
     ) -> list[dict]:
@@ -539,7 +831,7 @@ class PharmacyBillService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Invalid pharmacy item: {line.item_id}",
                 )
-            default_rate = getattr(item, default_rate_field) or item.mrp or Decimal("0")
+            default_rate = getattr(item, default_rate_field) or Decimal("0")
             rate = Decimal(str(line.rate if line.rate is not None else default_rate))
             qty = line.quantity
             nos = line.nos or 1
@@ -574,6 +866,7 @@ class PharmacyBillService:
             resolved.append(
                 {
                     "item": item,
+                    "mrp": line.mrp if line.mrp is not None else Decimal("0"),
                     "rate": rate,
                     "quantity": qty,
                     "nos": nos,
@@ -604,7 +897,7 @@ class PharmacyBillService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Invalid pharmacy item: {line.item_id}",
                 )
-            default_rate = getattr(item, default_rate_field) or item.mrp or Decimal("0")
+            default_rate = getattr(item, default_rate_field) or Decimal("0")
             rate = Decimal(str(line.rate if line.rate is not None else default_rate))
             amount = rate * line.quantity
             resolved.append(

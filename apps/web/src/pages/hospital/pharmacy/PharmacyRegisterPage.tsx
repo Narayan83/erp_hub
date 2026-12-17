@@ -7,6 +7,7 @@ import {
 } from '../../../components/ErpDataGrid'
 import '../billing/hms-master.css'
 import { errMsg, fmtMoney, todayIso } from '../shared/hmsShared'
+import { PharmacyBillForm, type PharmacyBillKind } from './PharmacyBillForm'
 
 export type RegisterKind =
   | 'sales'
@@ -22,8 +23,8 @@ type Col = { key: string; label: string; money?: boolean; right?: boolean }
 type KindConfig = {
   title: string
   path: string
-  /** paginated bill browser (supports search + bill detail) */
-  bills?: { params: Record<string, string>; detailPath: string }
+  /** paginated bill browser (supports search + opening the bill) */
+  bills?: { params: Record<string, string>; detailPath: string; formKind: PharmacyBillKind }
   dated: boolean
   columns: Col[]
 }
@@ -54,28 +55,28 @@ const CONFIG: Record<RegisterKind, KindConfig> = {
   sales: {
     title: 'Sales Register',
     path: '/hospital/pharmacy/sale-bills',
-    bills: { params: { bill_kind: 'sale' }, detailPath: '/hospital/pharmacy/sale-bills' },
+    bills: { params: { bill_kind: 'sale' }, detailPath: '/hospital/pharmacy/sale-bills', formKind: 'sale' },
     dated: true,
     columns: BILL_COLS,
   },
   'sales-return': {
     title: 'Sales Return Register',
     path: '/hospital/pharmacy/sale-bills',
-    bills: { params: { bill_kind: 'return' }, detailPath: '/hospital/pharmacy/sale-bills' },
+    bills: { params: { bill_kind: 'return' }, detailPath: '/hospital/pharmacy/sale-bills', formKind: 'sale-return' },
     dated: true,
     columns: BILL_COLS,
   },
   purchase: {
     title: 'Purchase Register',
     path: '/hospital/pharmacy/purchase-bills',
-    bills: { params: { bill_kind: 'purchase' }, detailPath: '/hospital/pharmacy/purchase-bills' },
+    bills: { params: { bill_kind: 'purchase' }, detailPath: '/hospital/pharmacy/purchase-bills', formKind: 'purchase' },
     dated: true,
     columns: PURCHASE_COLS,
   },
   'purchase-return': {
     title: 'Purchase Return Register',
     path: '/hospital/pharmacy/purchase-bills',
-    bills: { params: { bill_kind: 'return' }, detailPath: '/hospital/pharmacy/purchase-bills' },
+    bills: { params: { bill_kind: 'return' }, detailPath: '/hospital/pharmacy/purchase-bills', formKind: 'purchase-return' },
     dated: true,
     columns: BILL_COLS,
   },
@@ -123,26 +124,6 @@ const CONFIG: Record<RegisterKind, KindConfig> = {
 }
 
 type Row = Record<string, unknown>
-type Detail = {
-  bill_no: string
-  bill_date: string
-  patient_name?: string | null
-  net_amount: number | string
-  lines: Array<{
-    id: string
-    item_code: string
-    item_name: string
-    batch_no?: string | null
-    expiry_date?: string | null
-    rate: number | string
-    quantity: number
-    tax_amount: number | string
-    line_discount_amount?: number | string
-    special_discount_amount?: number | string
-    cash_discount_amount?: number | string
-    line_net: number | string
-  }>
-}
 
 const PAGE_SIZE = 10
 type GridRow = Row & { __summary?: boolean }
@@ -173,14 +154,13 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
   const queryRef = useRef(query)
   const skipNextPageLoadRef = useRef(false)
   const [rows, setRows] = useState<Row[]>([])
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function load(p = page, nextQuery = queryRef.current) {
     setBusy(true)
     setError(null)
-    setDetail(null)
     try {
       if (cfg.bills) {
         const sort = nextQuery.sort ?? { key: 'bill_date', direction: 'desc' as const }
@@ -218,18 +198,27 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
     queryRef.current = nextQuery
     setQuery(nextQuery)
     setRows([])
-    setDetail(null)
+    setEditingId(null)
     void load(1, nextQuery)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportKind])
 
-  async function openDetail(row: Row) {
-    if (!cfg.bills) return
-    try {
-      setDetail(await api.get<Detail>(`${cfg.bills.detailPath}/${String(row.id)}`))
-    } catch (e) {
-      setError(errMsg(e))
-    }
+  function openBill(row: Row) {
+    if (!cfg.bills || row.__summary) return
+    const id = row.id != null ? String(row.id) : ''
+    if (id) setEditingId(id)
+  }
+
+  function closeEditor(reload: boolean) {
+    setEditingId(null)
+    if (reload) void load(page, queryRef.current)
+  }
+
+  function handleBillDeleted() {
+    const target = rows.length <= 1 && page > 1 ? page - 1 : page
+    setPage(target)
+    setEditingId(null)
+    void load(target, queryRef.current)
   }
 
   const sums = useMemo(() => {
@@ -258,7 +247,7 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
               <button
                 type="button"
                 className="btn btn-link p-0"
-                onClick={() => void openDetail(row)}
+                onClick={() => openBill(row)}
               >
                 {String(row[column.key] ?? '')}
               </button>
@@ -282,6 +271,22 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
     if (!sums.length) return rows
     return [...rows, { __summary: true }]
   }, [rows, sums])
+
+  if (editingId && cfg.bills) {
+    return (
+      <div className="hms-page">
+        <h1>{cfg.title}</h1>
+        <PharmacyBillForm
+          key={editingId}
+          kind={cfg.bills.formKind}
+          editId={editingId}
+          onClose={() => closeEditor(false)}
+          onSaved={() => closeEditor(true)}
+          onDeleted={handleBillDeleted}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="hms-page">
@@ -322,6 +327,7 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
           rowKey={(row, index) => (row.__summary ? 'summary' : String(row.id ?? row.bill_no ?? row.item_code ?? index))}
           rowKind={(row) => (row.__summary ? 'total' : undefined)}
           emptyMessage="No records"
+          onRowClick={cfg.bills ? (row) => openBill(row) : undefined}
           remote={{
             page,
             pageSize: PAGE_SIZE,
@@ -353,61 +359,6 @@ export function PharmacyRegisterPage({ reportKind }: Props) {
           rowKind={(row) => (row.__summary ? 'total' : undefined)}
           emptyMessage="No records"
         />
-      )}
-
-      {detail && (
-        <div className="hms-box" style={{ marginTop: 14 }}>
-          <div className="hms-box-title">
-            {detail.bill_no} — {detail.bill_date}
-            {detail.patient_name ? ` — ${detail.patient_name}` : ''}
-          </div>
-          <table className="hms-table" style={{ marginTop: 4 }}>
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Item</th>
-                <th>Batch</th>
-                <th>Expiry</th>
-                <th style={{ textAlign: 'right' }}>Rate</th>
-                <th style={{ textAlign: 'right' }}>Qty</th>
-                {reportKind === 'purchase' && (
-                  <>
-                    <th style={{ textAlign: 'right' }}>Disc</th>
-                    <th style={{ textAlign: 'right' }}>Spl Disc</th>
-                    <th style={{ textAlign: 'right' }}>Cash Disc</th>
-                  </>
-                )}
-                <th style={{ textAlign: 'right' }}>Tax</th>
-                <th style={{ textAlign: 'right' }}>Net</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.lines.map((l) => (
-                <tr key={l.id} style={{ cursor: 'default' }}>
-                  <td>{l.item_code}</td>
-                  <td>{l.item_name}</td>
-                  <td>{l.batch_no}</td>
-                  <td>{l.expiry_date}</td>
-                  <td style={{ textAlign: 'right' }}>{fmtMoney(l.rate)}</td>
-                  <td style={{ textAlign: 'right' }}>{l.quantity}</td>
-                  {reportKind === 'purchase' && (
-                    <>
-                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.line_discount_amount)}</td>
-                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.special_discount_amount)}</td>
-                      <td style={{ textAlign: 'right' }}>{fmtMoney(l.cash_discount_amount)}</td>
-                    </>
-                  )}
-                  <td style={{ textAlign: 'right' }}>{fmtMoney(l.tax_amount)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmtMoney(l.line_net)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="hms-actions">
-            <strong>Net: {fmtMoney(detail.net_amount)}</strong>
-            <button className="hms-btn" type="button" onClick={() => setDetail(null)}>Close</button>
-          </div>
-        </div>
       )}
     </div>
   )

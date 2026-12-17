@@ -47,7 +47,7 @@ function PopupPage({ code, search }: { code: string; search?: string }) {
   if (code === 'dashboard_shortcut_setup') {
     return <DashboardShortcutPage initialHost={hostFromSearch(search)} />
   }
-  return <>{renderMenuPage(code || 'dashboard', product || 'hospital')}</>
+  return <>{renderMenuPage(code || 'dashboard', product)}</>
 }
 
 function PopupFrame({

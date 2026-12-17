@@ -5,13 +5,11 @@ import { CategoryMembersPage } from './pages/CategoryMembersPage'
 import { CustomerMasterPage } from './pages/CustomerMasterPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LabelsPage } from './pages/LabelsPage'
-import { RolesPage } from './pages/RolesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ShareSchedulePage } from './pages/ShareSchedulePage'
 import { ShareSummaryPage } from './pages/ShareSummaryPage'
 import { ShareTypeMasterPage } from './pages/ShareTypeMasterPage'
 import { TransactionsPage } from './pages/TransactionsPage'
-import { UsersPage } from './pages/UsersPage'
 
 const PAGES: Record<string, () => ReactNode> = {
   dashboard: () => <DashboardPage />,
@@ -23,8 +21,6 @@ const PAGES: Record<string, () => ReactNode> = {
   share_summary: () => <ShareSummaryPage />,
   address_labels: () => <LabelsPage />,
   category_members: () => <CategoryMembersPage />,
-  user_addition_modification: () => <UsersPage />,
-  kc_roles: () => <RolesPage />,
   kc_audit: () => <AuditPage />,
   society_profile: () => <SettingsPage />,
 }

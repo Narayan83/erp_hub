@@ -11,6 +11,7 @@ class PharmacyCodeMasterRead(ORMModel):
     master_type: str
     code: str
     name: str
+    address: str | None
     sort_order: int
     is_active: bool
     created_at: datetime
@@ -21,12 +22,14 @@ class PharmacyCodeMasterCreate(BaseModel):
     master_type: str = Field(..., min_length=1, max_length=10)
     code: OptionalCode = None
     name: str = Field(..., min_length=2, max_length=150)
+    address: str | None = Field(None, max_length=1000)
     sort_order: int = 0
     is_active: bool = True
 
 
 class PharmacyCodeMasterUpdate(BaseModel):
     name: str | None = Field(None, min_length=2, max_length=150)
+    address: str | None = Field(None, max_length=1000)
     sort_order: int | None = None
     is_active: bool | None = None
 
@@ -38,11 +41,14 @@ class PharmacyItemRead(ORMModel):
     name: str
     generic_name: str | None
     unit: str | None
-    mrp: Decimal | None
+    factor: Decimal
     purchase_rate: Decimal | None
     sale_rate: Decimal | None
     manufacturer_id: str | None
+    company_id: str | None
     category_id: str | None
+    hsn_code: str | None
+    tax_rate: Decimal | None
     schedule: str | None
     reorder_level: int | None
     sort_order: int
@@ -57,11 +63,14 @@ class PharmacyItemCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=200)
     generic_name: str | None = Field(None, max_length=200)
     unit: str | None = Field(None, max_length=30)
-    mrp: Decimal | None = None
+    factor: Decimal = Field(default=Decimal("1"), ge=0)
     purchase_rate: Decimal | None = None
     sale_rate: Decimal | None = None
     manufacturer_id: str | None = None
+    company_id: str | None = None
     category_id: str | None = None
+    hsn_code: str | None = Field(None, max_length=20)
+    tax_rate: Decimal | None = None
     schedule: str | None = Field(None, max_length=10)
     reorder_level: int | None = None
     sort_order: int = 0
@@ -72,11 +81,14 @@ class PharmacyItemUpdate(BaseModel):
     name: str | None = Field(None, min_length=2, max_length=200)
     generic_name: str | None = Field(None, max_length=200)
     unit: str | None = Field(None, max_length=30)
-    mrp: Decimal | None = None
+    factor: Decimal | None = None
     purchase_rate: Decimal | None = None
     sale_rate: Decimal | None = None
     manufacturer_id: str | None = None
+    company_id: str | None = None
     category_id: str | None = None
+    hsn_code: str | None = Field(None, max_length=20)
+    tax_rate: Decimal | None = None
     schedule: str | None = Field(None, max_length=10)
     reorder_level: int | None = None
     sort_order: int | None = None
@@ -137,6 +149,7 @@ class PharmacyGroupMappingCreate(BaseModel):
 class PharmacyBillLineCreate(BaseModel):
     item_id: str
     quantity: int = Field(default=1, ge=1)
+    mrp: Decimal | None = Field(None, ge=0)
     rate: Decimal | None = Field(None, ge=0)
     batch_no: str | None = Field(None, max_length=50)
     expiry_date: date | None = None
@@ -221,6 +234,7 @@ class PharmacySaleBillLineRead(ORMModel):
     factor: Decimal
     batch_no: str | None
     expiry_date: date | None
+    mrp: Decimal
     rate: Decimal
     quantity: int
     tax_percent: Decimal
@@ -283,7 +297,7 @@ class PharmacyMedicineSearchResult(BaseModel):
     generic_name: str | None
     unit: str | None
     sale_rate: Decimal | None
-    mrp: Decimal | None
+    factor: Decimal
     schedule: str | None
     stock_qty: int
 
@@ -299,6 +313,7 @@ class PharmacyPurchaseBillLineRead(ORMModel):
     item_code: str
     item_name: str
     unit: str | None
+    mrp: Decimal
     rate: Decimal
     quantity: int
     nos: int

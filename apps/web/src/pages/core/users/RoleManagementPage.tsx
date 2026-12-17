@@ -1,10 +1,14 @@
-import { ActionSelectMaster } from '../masters/ActionSelectMaster'
+import { ActionSelectMaster } from '../../hospital/masters/ActionSelectMaster'
 
-export function RoleManagementPage() {
+/**
+ * Shared Role Creation screen for every product.
+ * apiBase '' → core /roles; '/hospital' → Hospital's /hospital/roles.
+ */
+export function RoleManagementPage({ apiBase = '' }: { apiBase?: string }) {
   return (
     <ActionSelectMaster
       title="Role Creation"
-      listPath="/hospital/roles"
+      listPath={`${apiBase}/roles`}
       codeKey="role_name"
       labelKey="role_name"
       defaults={{ role_name: '', description: '' }}

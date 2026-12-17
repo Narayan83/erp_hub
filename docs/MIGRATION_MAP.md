@@ -17,6 +17,7 @@ Sources:
 | Ledger / PaymentMode / Cashbook | `core/erp_core` accounts | Stub (advance/payment/contra) |
 | GenERP financial reports (TB/P&L/BS) | `core` `/accounts/balance-sheet` | Stub |
 | Auth login / menus / users | `core` `/auth`, seed menus | Done |
+| User management (users, user types, roles, role-menu permissions, role mapping, notification setup) | `core` `/users`, `/user-types`, `/roles`, `/user-roles`, `/notifications/setup`, `/menus` + shared `pages/core/users` screens; seeded for every product, inherited automatically by new products | Done (Hospital keeps doctor-aware `/hospital/users`; GenERP keeps its own `/users` implementation, mounted first) |
 
 ## Hospital → `modules/hospital/`
 

@@ -174,7 +174,13 @@ if (-not (Test-Path $built)) {
 }
 if (-not (Test-Path $built)) { throw "$ExeName.exe not found after build" }
 
-Copy-Item $built (Join-Path $Release "$ExeName.exe") -Force
+# Stop any running exe so the release file is not locked for overwrite
+Get-Process -Name "$ExeName" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$ReleaseMainExe = Join-Path $Release "$ExeName.exe"
+if (Test-Path $ReleaseMainExe) {
+    Remove-Item $ReleaseMainExe -Force -ErrorAction SilentlyContinue
+}
+Copy-Item $built $ReleaseMainExe -Force
 
 if ($Product -eq "hospital") {
     Write-Host "=== 4/4 Build client-side scanner helper ===" -ForegroundColor Cyan
@@ -186,7 +192,13 @@ if ($Product -eq "hospital") {
     if (-not (Test-Path $ScannerAgent)) {
         throw "HospitalScannerAgent.exe not found after build"
     }
-    Copy-Item $ScannerAgent (Join-Path $Release "HospitalScannerAgent.exe") -Force
+    $ReleaseScannerAgent = Join-Path $Release "HospitalScannerAgent.exe"
+    # Stop any running scanner client so the file is not locked for overwrite
+    Get-Process -Name "HospitalScannerAgent" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (Test-Path $ReleaseScannerAgent) {
+        Remove-Item $ReleaseScannerAgent -Force -ErrorAction SilentlyContinue
+    }
+    Copy-Item $ScannerAgent $ReleaseScannerAgent -Force
 }
 
 Write-Host ""

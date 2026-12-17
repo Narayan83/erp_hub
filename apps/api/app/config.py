@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     doctors_storage_dir: Path = Path("./storage/doctors")
     patients_storage_dir: Path = Path("./storage/patients")
     patient_documents_storage_dir: Path = Path("./storage/patient-documents")
+    guest_images_dir: Path = Path("./storage/guests")
 
     @model_validator(mode="after")
     def resolve_install_paths(self) -> "Settings":
@@ -53,6 +54,7 @@ class Settings(BaseSettings):
             self.doctors_storage_dir = storage_root / "doctors"
             self.patients_storage_dir = storage_root / "patients"
             self.patient_documents_storage_dir = storage_root / "patient-documents"
+            self.guest_images_dir = storage_root / "guests"
         return self
 
     @field_validator("database_url", mode="before")

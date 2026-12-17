@@ -41,6 +41,22 @@ CORE_MENUS: list[tuple[str, str, str | None, int]] = [
     ("daybook", "Daybook", "accounts", 5),
     ("balance_sheet", "Balance Sheet", "accounts", 6),
     ("user_addition_modification", "Users", "user_management", 1),
+    ("user_type_creation", "User Type Creation", "user_management", 2),
+    ("role_management", "Role Creation", "user_management", 3),
+    ("role_menu_permissions", "Role Menu Permissions", "user_management", 4),
+    ("user_role_mapping", "Role Mapping", "user_management", 5),
+    ("notification_setup", "Notification Setup", "user_management", 6),
+]
+
+# User Management is core functionality, not a Hospital screen. These menus
+# are seeded for every product — including menu_mode="complete" products and
+# products added later — so a new product never has to copy user screens or
+# menu rows to get user management. A product's own row for the same code
+# (complete mode) still wins on label.
+CORE_USER_MENUS: list[tuple[str, str, str | None, int]] = [
+    row
+    for row in CORE_MENUS
+    if row[0] == "user_management" or row[2] == "user_management"
 ]
 
 
@@ -79,6 +95,11 @@ def _wanted_menus(cfg: dict, labels: dict) -> dict[str, tuple[str, str | None, i
                 continue
             shown = label if mode == "complete" else _apply_labels(code, label, labels)
             wanted[code] = (shown, parent_code, int(sort_order), module)
+    if mode == "complete":
+        # Fill any core user-management menus the product did not define.
+        for code, label, parent_code, sort_order in CORE_USER_MENUS:
+            if code not in wanted:
+                wanted[code] = (label, parent_code, int(sort_order), "core")
     return wanted
 
 
@@ -336,5 +357,10 @@ async def seed_initial_data(session: AsyncSession) -> None:
         from modules.contract_farming.seed import seed_contract_farming_domain
 
         await seed_contract_farming_domain(session)
+
+    if module_enabled("lodge"):
+        from modules.lodge.seed import seed_lodge_domain
+
+        await seed_lodge_domain(session)
 
     await session.commit()

@@ -1,12 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { api } from '../../../api/client'
-import '../billing/hms-master.css'
+import '../../hospital/billing/hms-master.css'
 
 type User = { id: string; full_name: string; email: string }
 type Role = { id: string; role_name: string }
 type Mapping = { id: string; user_id: string; role_id: string; role_name: string; priority: number }
 
-export function UserRoleMappingPage() {
+/**
+ * Shared Role Mapping (assign roles to users) screen for every product.
+ * apiBase '' → core APIs; '/hospital' → Hospital's /hospital APIs.
+ */
+export function UserRoleMappingPage({ apiBase = '' }: { apiBase?: string }) {
   const [users, setUsers] = useState<User[]>([])
   const [roles, setRoles] = useState<Role[]>([])
   const [rows, setRows] = useState<Mapping[]>([])
@@ -18,8 +22,8 @@ export function UserRoleMappingPage() {
 
   async function loadUsers() {
     const [u, r] = await Promise.all([
-      api.get<User[]>('/hospital/users', { active_only: true }),
-      api.get<Role[]>('/hospital/roles'),
+      api.get<User[]>(`${apiBase}/users`, { active_only: true }),
+      api.get<Role[]>(`${apiBase}/roles`),
     ])
     setUsers(u)
     setRoles(r)
@@ -32,24 +36,26 @@ export function UserRoleMappingPage() {
       setRows([])
       return
     }
-    const m = await api.get<Mapping[]>('/hospital/user-roles', { user_id: uid })
+    const m = await api.get<Mapping[]>(`${apiBase}/user-roles`, { user_id: uid })
     setRows(m)
   }
 
   useEffect(() => {
-    void loadUsers().catch((e) => setError(String(e)))
-  }, [])
+    void loadUsers().catch((e) => setError(e instanceof Error ? e.message : String(e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase])
 
   useEffect(() => {
-    void loadMappings(userId).catch((e) => setError(String(e)))
-  }, [userId])
+    void loadMappings(userId).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, apiBase])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setOk(null)
     try {
-      await api.post('/hospital/user-roles', { user_id: userId, role_id: roleId, priority })
+      await api.post(`${apiBase}/user-roles`, { user_id: userId, role_id: roleId, priority })
       setOk('Mapped')
       await loadMappings(userId)
     } catch (err) {
@@ -60,7 +66,7 @@ export function UserRoleMappingPage() {
   async function remove(id: string) {
     setError(null)
     try {
-      await api.delete(`/hospital/user-roles/${id}`)
+      await api.delete(`${apiBase}/user-roles/${id}`)
       await loadMappings(userId)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -97,7 +103,12 @@ export function UserRoleMappingPage() {
           </div>
           <div className="hms-field-wrap">
             <label>Priority</label>
-            <input className="hms-field" type="number" value={priority} onChange={(e) => setPriority(Number(e.target.value))} />
+            <input
+              className="hms-field"
+              type="number"
+              value={priority}
+              onChange={(e) => setPriority(Number(e.target.value))}
+            />
           </div>
         </div>
         <div className="hms-actions">
@@ -123,7 +134,11 @@ export function UserRoleMappingPage() {
                 <td>{row.role_name}</td>
                 <td>{row.priority}</td>
                 <td>
-                  <button className="hms-btn hms-btn-danger" type="button" onClick={() => void remove(row.id)}>
+                  <button
+                    className="hms-btn hms-btn-danger"
+                    type="button"
+                    onClick={() => void remove(row.id)}
+                  >
                     Remove
                   </button>
                 </td>

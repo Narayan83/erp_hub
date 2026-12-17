@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.hospital.hms.repositories.role import RoleRepository
+from erp_core.services.menu import SUPER_ADMIN_ROLE
 from modules.hospital.hms.schemas.role import (
     RoleCreate,
     RoleMenuPermissionRead,
@@ -59,3 +60,23 @@ class RoleManagementService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
         perms = await self.repo.set_permissions(role_id, data)
         return {"updated": len(perms)}
+
+    async def get_role(self, role_id: str) -> RoleRead:
+        role = await self.repo.get_by_id(role_id)
+        if not role:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        return RoleRead.model_validate(role)
+
+    async def delete_role(self, role_id: str) -> dict:
+        role = await self.repo.get_by_id(role_id)
+        if not role:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        if role.role_name == SUPER_ADMIN_ROLE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot deactivate the Super Admin role",
+            )
+        role.is_active = False
+        await self.repo.session.flush()
+        await self.repo.session.refresh(role)
+        return {"message": "Role deactivated"}

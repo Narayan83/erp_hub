@@ -52,6 +52,7 @@ class PharmacyService:
                     detail="Code already exists for this master type",
                 )
             existing.name = data.name.strip()
+            existing.address = (data.address or "").strip() or None
             existing.sort_order = data.sort_order
             existing.is_active = True
             await self.session.flush()
@@ -62,6 +63,7 @@ class PharmacyService:
             master_type=master_type,
             code=code,
             name=data.name.strip(),
+            address=(data.address or "").strip() or None,
             sort_order=data.sort_order,
             is_active=data.is_active,
         )
@@ -77,8 +79,8 @@ class PharmacyService:
         if not item or not item.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
         for field, value in data.model_dump(exclude_unset=True).items():
-            if field == "name" and value is not None:
-                value = value.strip()
+            if field in {"name", "address"} and value is not None:
+                value = value.strip() or None
             setattr(item, field, value)
         await self.session.flush()
         await self.session.refresh(item)
@@ -118,7 +120,7 @@ class PharmacyService:
                     generic_name=item.generic_name,
                     unit=item.unit,
                     sale_rate=item.sale_rate,
-                    mrp=item.mrp,
+                    factor=item.factor,
                     schedule=item.schedule,
                     stock_qty=stock_qty,
                 )
@@ -158,9 +160,7 @@ class PharmacyService:
         if not item or not item.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
         for field, value in data.model_dump(exclude_unset=True).items():
-            if field == "name" and value is not None:
-                value = value.strip()
-            elif field == "generic_name" and value is not None:
+            if field in {"name", "generic_name", "unit", "schedule", "hsn_code"} and value is not None:
                 value = value.strip() or None
             setattr(item, field, value)
         await self.session.flush()
@@ -257,11 +257,14 @@ class PharmacyService:
         item.name = data.name.strip()
         item.generic_name = (data.generic_name or "").strip() or None
         item.unit = (data.unit or "").strip() or None
-        item.mrp = data.mrp
+        item.factor = data.factor
         item.purchase_rate = data.purchase_rate
         item.sale_rate = data.sale_rate
         item.manufacturer_id = data.manufacturer_id
+        item.company_id = data.company_id
         item.category_id = data.category_id
+        item.hsn_code = (data.hsn_code or "").strip() or None
+        item.tax_rate = data.tax_rate
         item.schedule = (data.schedule or "").strip() or None
         item.reorder_level = data.reorder_level
         item.sort_order = data.sort_order

@@ -22,6 +22,7 @@ class PharmacyCodeMaster(Base, TimestampMixin):
     master_type: Mapped[str] = mapped_column(String(10), index=True)
     code: Mapped[str] = mapped_column(String(30), index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -40,10 +41,15 @@ class PharmacyItem(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     generic_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    mrp: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    factor: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=1)
     purchase_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     sale_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     manufacturer_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("pharmacy_code_masters.id"),
+        nullable=True,
+    )
+    company_id: Mapped[str | None] = mapped_column(
         UUID(as_uuid=False),
         ForeignKey("pharmacy_code_masters.id"),
         nullable=True,
@@ -53,6 +59,8 @@ class PharmacyItem(Base, TimestampMixin):
         ForeignKey("pharmacy_code_masters.id"),
         nullable=True,
     )
+    hsn_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
     schedule: Mapped[str | None] = mapped_column(String(10), nullable=True)
     reorder_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -160,6 +168,7 @@ class PharmacySaleBillLine(Base, TimestampMixin):
     item_name: Mapped[str] = mapped_column(String(200), nullable=False)
     unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
     schedule: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    mrp: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     nos: Mapped[int] = mapped_column(Integer, default=1)
     factor: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=1)
     batch_no: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -228,6 +237,7 @@ class PharmacyPurchaseBillLine(Base, TimestampMixin):
     item_code: Mapped[str] = mapped_column(String(30), nullable=False)
     item_name: Mapped[str] = mapped_column(String(200), nullable=False)
     unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    mrp: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     rate: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     nos: Mapped[int] = mapped_column(Integer, default=1)

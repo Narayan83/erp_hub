@@ -12,7 +12,6 @@ MENUS: list[tuple[str, str, str | None, int]] = [
     ("share_summary", "Share Summary", "kc_reports", 1),
     ("address_labels", "Address Labels", "kc_reports", 2),
     ("category_members", "Category members", "kc_reports", 3),
-    ("kc_roles", "Roles", "user_management", 2),
     ("kc_audit", "Audit trail", "user_management", 3),
 ]
 KRAMCOP_MENUS = MENUS

@@ -146,7 +146,7 @@ export function DepartmentServiceEntryPage() {
       )}
 
       <Box title="Patient & department">
-        <PatientFind selected={patient} onSelect={setPatient} />
+        <PatientFind selected={patient} onSelect={setPatient} onClear={() => setPatient(null)} />
         <div className="hms-grid hms-grid-4">
           <FieldWrap label="Department">
             <select className="hms-field" value={deptId} onChange={(e) => setDeptId(e.target.value)}>

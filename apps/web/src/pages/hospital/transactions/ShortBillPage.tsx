@@ -253,6 +253,7 @@ export function ShortBillPage({ menuCode, title }: Props) {
             setPatient(p)
             setPatientName(p.full_name)
           }}
+          onClear={() => setPatient(null)}
         />
         <div className="hms-grid hms-grid-3">
           <FieldWrap label="Bill Date" required>

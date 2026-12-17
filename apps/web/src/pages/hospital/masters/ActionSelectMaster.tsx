@@ -11,10 +11,16 @@ export type MasterField = {
   required?: boolean
   type?: 'text' | 'number' | 'select' | 'checkbox' | 'textarea'
   options?: Array<{ value: string; label: string }>
+  optionsPath?: string
+  optionsParams?: Record<string, string | number | boolean>
+  optionLabel?: string
+  optionValue?: string
   readOnlyOnCreate?: boolean
   readOnlyOnModify?: boolean
   readOnlyAlways?: boolean
   placeholder?: string
+  rows?: number
+  step?: number
 }
 
 type Props = {
@@ -68,8 +74,24 @@ export function ActionSelectMaster({
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fileBusy, setFileBusy] = useState<'' | 'template' | 'import'>('')
+  const [selectOptions, setSelectOptions] = useState<Record<string, Array<{ value: string; label: string }>>>({})
   const fileRef = useRef<HTMLInputElement>(null)
   const locked = busy || fileBusy !== ''
+
+  // Load select options for fields with optionsPath
+  useEffect(() => {
+    const selectFields = fields.filter((f): f is MasterField & { optionsPath: string } => f.type === 'select' && !!f.optionsPath)
+    for (const f of selectFields) {
+      api.get<unknown>(f.optionsPath, f.optionsParams || {}).then(data => {
+        const items = Array.isArray(data) ? data : ((data as { items?: Record<string, unknown>[] }).items || [])
+        const opts = items.map(item => ({
+          value: String(item[f.optionValue || 'id']),
+          label: String(item[f.optionLabel || 'name'])
+        }))
+        setSelectOptions(prev => ({ ...prev, [f.key]: opts }))
+      }).catch(() => {})
+    }
+  }, [fields, api])
 
   const postPath = createPath || listPath
 
@@ -280,7 +302,7 @@ export function ActionSelectMaster({
                   onChange={(e) => setField(f.key, e.target.value)}
                 >
                   <option value="">—</option>
-                  {(f.options || []).map((o) => (
+                  {((f.options || []).concat(selectOptions[f.key] || [])).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
@@ -299,6 +321,7 @@ export function ActionSelectMaster({
                   disabled={mode === 'Delete'}
                   value={String(form[f.key] ?? '')}
                   onChange={(e) => setField(f.key, e.target.value)}
+                  rows={f.rows || 3}
                 />
               ) : (
                 <input
@@ -308,6 +331,7 @@ export function ActionSelectMaster({
                   readOnly={mode === 'Delete' || f.readOnlyAlways || (mode === 'Create' && f.readOnlyOnCreate) || (mode === 'Modify' && f.readOnlyOnModify)}
                   placeholder={f.placeholder}
                   value={String(form[f.key] ?? '')}
+                  step={f.type === 'number' && f.step != null ? String(f.step) : undefined}
                   onChange={(e) =>
                     setField(f.key, f.type === 'number' && e.target.value !== '' ? Number(e.target.value) : e.target.value)
                   }

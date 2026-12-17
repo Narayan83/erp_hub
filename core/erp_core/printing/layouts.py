@@ -206,6 +206,7 @@ REPORT_FIELDS: list[dict[str, Any]] = [
 
 # Medicine line and total fields. Offered (hidden) on the pharmacy bills only.
 PHARMACY_FIELDS: list[dict[str, Any]] = [
+    {"id": "mrp", "label": "MRP", "band": "columns", "align": "right", "width": 12},
     {"id": "batch_no", "label": "Batch", "band": "columns", "align": "left", "width": 12},
     {"id": "expiry_date", "label": "Expiry", "band": "columns", "align": "center", "width": 12},
     {"id": "line_amount", "label": "Gross", "band": "columns", "align": "right", "width": 12},

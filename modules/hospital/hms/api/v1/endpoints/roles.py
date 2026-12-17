@@ -39,6 +39,17 @@ async def update_role(
     return await RoleManagementService(session).update_role(role_id, data)
 
 
+@router.delete("/{role_id}", response_model=RoleRead)
+async def delete_role(
+    role_id: str,
+    _: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    service = RoleManagementService(session)
+    await service.delete_role(role_id)
+    return await service.get_role(role_id)
+
+
 @router.get("/{role_id}/permissions", response_model=list[RoleMenuPermissionRead])
 async def get_role_permissions(
     role_id: str,

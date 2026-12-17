@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import { errMsg, unwrapList } from './hmsShared'
@@ -115,113 +115,148 @@ function patientName(p: FoundPatient): string {
   )
 }
 
-/** HMS-styled patient finder: exact patient_no first, then fuzzy search list. */
+/** HMS-styled patient finder. Typing a name, number, or mobile opens a match list. */
 export function PatientFind({
   onSelect,
+  onClear,
   selected,
   label = 'Patient Id',
 }: {
   onSelect: (p: FoundPatient) => void
+  onClear?: () => void
   selected?: FoundPatient | null
   label?: string
 }) {
   const [q, setQ] = useState(selected?.patient_no || '')
   const [hits, setHits] = useState<FoundPatient[]>([])
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const req = useRef(0)
 
   useEffect(() => {
-    if (selected?.patient_no) setQ(selected.patient_no)
+    if (!selected?.id) return
+    setQ(selected.patient_no || '')
+    setHits([])
+    setOpen(false)
+    setErr(null)
   }, [selected?.id, selected?.patient_no])
 
-  async function find() {
+  useEffect(() => {
     const term = q.trim()
-    if (!term) return
-    setBusy(true)
-    setErr(null)
-    setHits([])
-    try {
-      const exact = unwrapList<FoundPatient>(
-        await api.get<unknown>('/hospital/patients/search', {
-          patient_no: term,
-          page: 1,
-          page_size: 5,
-        }),
-      )
-      const hit = exact.find((p) => (p.patient_no || '').toLowerCase() === term.toLowerCase())
-      if (hit) {
-        onSelect(hit)
-        return
-      }
-      const soft = unwrapList<FoundPatient>(
-        await api.get<unknown>('/hospital/patients', { search: term, page: 1, page_size: 15 }),
-      )
-      if (!soft.length) setErr('Patient not found')
-      else if (soft.length === 1) onSelect(soft[0])
-      else setHits(soft)
-    } catch (ex) {
-      setErr(errMsg(ex))
-    } finally {
+    const showingSelected =
+      !!selected && term.toLowerCase() === (selected.patient_no || '').toLowerCase()
+    if (!term || showingSelected) {
+      req.current += 1
+      setHits([])
+      setOpen(false)
+      setErr(null)
       setBusy(false)
+      return
     }
+    const id = ++req.current
+    setBusy(true)
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const rows = unwrapList<FoundPatient>(
+            await api.get<unknown>('/hospital/patients', { search: term, page: 1, page_size: 15 }),
+          )
+          if (id !== req.current) return
+          setHits(rows)
+          setOpen(true)
+          setActive(0)
+          setErr(rows.length ? null : 'Patient not found')
+        } catch (ex) {
+          if (id !== req.current) return
+          setHits([])
+          setOpen(false)
+          setErr(errMsg(ex))
+        } finally {
+          if (id === req.current) setBusy(false)
+        }
+      })()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [q, selected?.id, selected?.patient_no])
+
+  function pick(p: FoundPatient) {
+    onSelect(p)
+    setQ(p.patient_no || '')
+    setHits([])
+    setOpen(false)
+    setErr(null)
+  }
+
+  function editQuery(value: string) {
+    setQ(value)
+    const term = value.trim().toLowerCase()
+    if (selected && term !== (selected.patient_no || '').toLowerCase()) onClear?.()
   }
 
   return (
     <div>
       <div className="hms-toolbar" style={{ marginBottom: 4 }}>
         <label>{label}</label>
-        <input
-          className="hms-field"
-          style={{ width: 220 }}
-          placeholder="Patient no / name / mobile"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onBlur={() => void find()}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
-            e.preventDefault()
-            e.stopPropagation()
-            void find()
-          }}
-        />
-        <button className="hms-btn" type="button" disabled={busy} onClick={() => void find()}>
-          {busy ? '…' : 'Find'}
-        </button>
+        <div className="hms-patient-find">
+          <input
+            className="hms-field"
+            style={{ width: 220 }}
+            placeholder="Patient no / name / mobile"
+            value={q}
+            autoComplete="off"
+            role="combobox"
+            aria-expanded={open}
+            onChange={(e) => editQuery(e.target.value)}
+            onFocus={() => {
+              if (hits.length) setOpen(true)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setOpen(true)
+                setActive((i) => Math.min(i + 1, Math.max(hits.length - 1, 0)))
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setActive((i) => Math.max(i - 1, 0))
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                e.stopPropagation()
+                if (open && hits[active]) pick(hits[active])
+              } else if (e.key === 'Escape') {
+                setOpen(false)
+              }
+            }}
+          />
+          {open && hits.length > 0 && (
+            <ul className="hms-patient-find-list" role="listbox">
+              {hits.map((p, i) => (
+                <li key={p.id} role="option" aria-selected={i === active}>
+                  <button
+                    type="button"
+                    className={i === active ? 'active' : ''}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => pick(p)}
+                  >
+                    <b>{p.patient_no}</b>
+                    <span>{patientName(p)}</span>
+                    {p.mobile ? <em>{p.mobile}</em> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {busy && <span className="hint">Searching…</span>}
         {selected && (
-          <strong style={{ marginLeft: 8 }}>
+          <strong>
             {selected.patient_no} — {patientName(selected)}
           </strong>
         )}
       </div>
       {err && <div className="hms-error">{err}</div>}
-      {hits.length > 0 && (
-        <div className="hms-table-wrap" style={{ maxHeight: 160, marginBottom: 6 }}>
-          <table className="hms-table">
-            <thead>
-              <tr>
-                <th>Patient No</th>
-                <th>Name</th>
-                <th>Mobile</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hits.map((p) => (
-                <tr
-                  key={p.id}
-                  onClick={() => {
-                    onSelect(p)
-                    setHits([])
-                  }}
-                >
-                  <td>{p.patient_no}</td>
-                  <td>{patientName(p)}</td>
-                  <td>{p.mobile || ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../../api/client'
-import '../billing/hms-master.css'
+import '../../hospital/billing/hms-master.css'
 
 type User = { id: string; full_name: string; email: string }
 type Recipient = { user_id: string; is_enabled: boolean }
@@ -12,7 +12,13 @@ const EVENTS = [
   { code: 'LOW_STOCK', label: 'Low Stock' },
 ]
 
-export function NotificationSetupPage() {
+/**
+ * Shared Notification Setup screen for every product.
+ * apiBase '' → core APIs; '/hospital' → Hospital's /hospital APIs.
+ * Accepts both setup response shapes ({users:[...is_enabled]} and
+ * {recipients:[...]} / plain recipient lists).
+ */
+export function NotificationSetupPage({ apiBase = '' }: { apiBase?: string }) {
   const [eventCode, setEventCode] = useState(EVENTS[0].code)
   const [users, setUsers] = useState<User[]>([])
   const [enabled, setEnabled] = useState<Record<string, boolean>>({})
@@ -22,16 +28,24 @@ export function NotificationSetupPage() {
 
   useEffect(() => {
     void api
-      .get<User[]>('/hospital/users', { active_only: true })
+      .get<User[]>(`${apiBase}/users`, { active_only: true })
       .then(setUsers)
-      .catch((e) => setError(String(e)))
-  }, [])
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  }, [apiBase])
 
   useEffect(() => {
     void api
-      .get<{ recipients?: Recipient[] } | Recipient[]>('/hospital/notifications/setup', { event_code: eventCode })
+      .get<
+        | Recipient[]
+        | {
+            recipients?: Recipient[]
+            users?: (Recipient & { full_name?: string; email?: string })[]
+          }
+      >(`${apiBase}/notifications/setup`, { event_code: eventCode })
       .then((data) => {
-        const list = Array.isArray(data) ? data : data.recipients || []
+        const list: Recipient[] = Array.isArray(data)
+          ? data
+          : data.recipients || data.users || []
         const map: Record<string, boolean> = {}
         for (const u of users) map[u.id] = false
         for (const r of list) map[r.user_id] = Boolean(r.is_enabled)
@@ -42,16 +56,19 @@ export function NotificationSetupPage() {
         for (const u of users) map[u.id] = false
         setEnabled(map)
       })
-  }, [eventCode, users])
+  }, [eventCode, users, apiBase])
 
   async function save() {
     setBusy(true)
     setError(null)
     setOk(null)
     try {
-      await api.put('/hospital/notifications/setup', {
+      await api.put(`${apiBase}/notifications/setup`, {
         event_code: eventCode,
-        recipients: Object.entries(enabled).map(([user_id, is_enabled]) => ({ user_id, is_enabled })),
+        recipients: Object.entries(enabled).map(([user_id, is_enabled]) => ({
+          user_id,
+          is_enabled,
+        })),
       })
       setOk('Saved')
     } catch (e) {
@@ -68,14 +85,24 @@ export function NotificationSetupPage() {
       {ok && <div className="hms-ok">{ok}</div>}
       <div className="hms-toolbar">
         <label>Event</label>
-        <select className="hms-field" style={{ minWidth: 200 }} value={eventCode} onChange={(e) => setEventCode(e.target.value)}>
+        <select
+          className="hms-field"
+          style={{ minWidth: 200 }}
+          value={eventCode}
+          onChange={(e) => setEventCode(e.target.value)}
+        >
           {EVENTS.map((e) => (
             <option key={e.code} value={e.code}>
               {e.label}
             </option>
           ))}
         </select>
-        <button className="hms-btn hms-btn-primary" type="button" disabled={busy} onClick={() => void save()}>
+        <button
+          className="hms-btn hms-btn-primary"
+          type="button"
+          disabled={busy}
+          onClick={() => void save()}
+        >
           Save
         </button>
       </div>
@@ -95,7 +122,9 @@ export function NotificationSetupPage() {
                   <input
                     type="checkbox"
                     checked={Boolean(enabled[u.id])}
-                    onChange={(e) => setEnabled((prev) => ({ ...prev, [u.id]: e.target.checked }))}
+                    onChange={(e) =>
+                      setEnabled((prev) => ({ ...prev, [u.id]: e.target.checked }))
+                    }
                   />
                 </td>
                 <td>{u.full_name}</td>

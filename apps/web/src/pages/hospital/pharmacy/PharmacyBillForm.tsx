@@ -67,7 +67,7 @@ type SearchHit = {
   generic_name?: string | null
   unit?: string | null
   sale_rate?: number | string | null
-  mrp?: number | string | null
+  factor?: number | string | null
   schedule?: string | null
   stock_qty: number
 }
@@ -82,6 +82,7 @@ type Line = {
   item_type: string
   stock_qty: number
   quantity: string
+  mrp: string
   rate: string
   batch_no: string
   expiry_date: string
@@ -90,6 +91,43 @@ type Line = {
   special_percent: string
   cash_percent: string
   batches: Batch[]
+  /** Line loaded from a saved bill when editing (stock is re-validated by the server). */
+  existing?: boolean
+}
+
+type Num = number | string
+
+type LoadedBillLine = {
+  item_id: string
+  item_code: string
+  item_name: string
+  batch_no?: string | null
+  expiry_date?: string | null
+  mrp: Num
+  rate: Num
+  quantity: number
+  tax_percent?: Num
+  line_discount_percent?: Num
+  special_discount_percent?: Num
+  cash_discount_percent?: Num
+}
+
+type LoadedBill = {
+  id: string
+  bill_no: string
+  bill_date: string
+  patient_id?: string | null
+  patient_name?: string | null
+  doctor_id?: string | null
+  scheme?: string | null
+  payment_mode_id?: string | null
+  supplier_id?: string | null
+  invoice_no?: string | null
+  net_amount: Num
+  address1?: string | null
+  address2?: string | null
+  remarks?: string | null
+  lines: LoadedBillLine[]
 }
 
 type PatientRow = Patient & {
@@ -201,12 +239,32 @@ let keySeq = 0
 /**
  * Keyboard bill entry for pharmacy sale, purchase, return, and indent.
  * Batch and expiry are picked from stock on sale / return / indent, and typed on purchase.
+ * With `editId` the form opens the saved bill for editing (Update) and deletion.
  */
-export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
+export function PharmacyBillForm({
+  kind,
+  editId,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  kind: PharmacyBillKind
+  editId?: string | null
+  onClose?: () => void
+  onSaved?: (bill: Saved) => void
+  onDeleted?: (bill: Saved) => void
+}) {
   const cfg = CONFIG[kind]
   const showMoney = cfg.party !== 'ward'
   const picksBatch = !!cfg.batchPath
   const purchaseDiscounts = kind === 'purchase'
+  const isEdit = !!editId
+  const detailBase =
+    cfg.party === 'patient'
+      ? '/hospital/pharmacy/sale-bills'
+      : cfg.party === 'supplier'
+        ? '/hospital/pharmacy/purchase-bills'
+        : ''
 
   const [billDate, setBillDate] = useState(todayIso())
   const [lines, setLines] = useState<Line[]>([])
@@ -216,6 +274,10 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved | null>(null)
   const [busy, setBusy] = useState(false)
+  const [editingBillNo, setEditingBillNo] = useState('')
+  const [loadingBill, setLoadingBill] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deletedNo, setDeletedNo] = useState('')
   const [selectedRow, setSelectedRow] = useState(-1)
 
   const [patientNo, setPatientNo] = useState('')
@@ -238,6 +300,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const [batchNo, setBatchNo] = useState('')
   const [expiry, setExpiry] = useState('')
   const [qtyIn, setQtyIn] = useState(1)
+  const [mrpIn, setMrpIn] = useState(0)
   const [rateIn, setRateIn] = useState(0)
   const [discIn, setDiscIn] = useState(0)
   const [specialIn, setSpecialIn] = useState(0)
@@ -253,6 +316,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   const batchSelectRef = useRef<HTMLSelectElement>(null)
   const expiryRef = useRef<HTMLInputElement>(null)
   const qtyRef = useRef<HTMLInputElement>(null)
+  const mrpRef = useRef<HTMLInputElement>(null)
   const rateRef = useRef<HTMLInputElement>(null)
   const discRef = useRef<HTMLInputElement>(null)
   const specialRef = useRef<HTMLInputElement>(null)
@@ -303,10 +367,96 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
   }
 
   useEffect(() => {
-    void loadLastInfo()
+    if (!isEdit) void loadLastInfo()
     afterPaint(() => entryRef.current?.focus())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind])
+
+  useEffect(() => {
+    if (!editId) return
+    void loadEditingBill()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId])
+
+  async function loadEditingBill() {
+    if (!editId || !detailBase) return
+    setLoadingBill(true)
+    setError(null)
+    setSaved(null)
+    setDeletedNo('')
+    try {
+      const bill = await api.get<LoadedBill>(`${detailBase}/${editId}`)
+      applyLoadedBill(bill)
+      if (bill.patient_id) {
+        try {
+          const patient = await api.get<PatientRow>(`/hospital/patients/${bill.patient_id}`)
+          setPatientNo(patient.patient_no || '')
+          setMobile(patient.mobile || patient.phone || '')
+        } catch {
+          /* patient number / mobile are not stored on the bill */
+        }
+      }
+    } catch (e) {
+      setError(errMsg(e))
+    } finally {
+      setLoadingBill(false)
+      afterPaint(() => entryRef.current?.focus())
+    }
+  }
+
+  function applyLoadedBill(bill: LoadedBill) {
+    setEditingBillNo(bill.bill_no)
+    setBillDate(isoDate(bill.bill_date) || todayIso())
+    setLines(
+      bill.lines.map((l) => ({
+        key: `l${++keySeq}`,
+        item_id: l.item_id,
+        code: l.item_code,
+        name: l.item_name,
+        item_type: 'MD',
+        stock_qty: 0,
+        quantity: String(Math.max(1, Math.floor(Number(l.quantity) || 1))),
+        mrp: String(Number(l.mrp) || 0),
+        rate: String(Number(l.rate) || 0),
+        batch_no: l.batch_no || '',
+        expiry_date: isoDate(l.expiry_date),
+        tax_percent: String(Number(l.tax_percent ?? 0) || 0),
+        disc_percent: String(Number(l.line_discount_percent ?? 0) || 0),
+        special_percent: String(Number(l.special_discount_percent ?? 0) || 0),
+        cash_percent: String(Number(l.cash_discount_percent ?? 0) || 0),
+        batches: [],
+        existing: true,
+      })),
+    )
+    const firstDisc = Number(bill.lines[0]?.line_discount_percent ?? 0) || 0
+    setBillDisc(firstDisc)
+    setDiscIn(firstDisc)
+    setRemarks(stripReturnPrefix(bill.remarks))
+    setPatientId(bill.patient_id || '')
+    setPatientNo('')
+    setPatientName(bill.patient_name || '')
+    setMobile('')
+    setDoctorId(bill.doctor_id || '')
+    setScheme(bill.scheme || '')
+    setAddress1(bill.address1 || '')
+    setAddress2(bill.address2 || '')
+    setSupplierId(bill.supplier_id || '')
+    setInvoiceNo(bill.invoice_no || '')
+    setSelectedRow(-1)
+    clearEntry(firstDisc)
+    if (cfg.party === 'patient') {
+      setPaymentsDirty(true)
+      setPayAmounts(bill.payment_mode_id ? { [bill.payment_mode_id]: Number(bill.net_amount) || 0 } : {})
+      setPayDocs({})
+    }
+  }
+
+  function stripReturnPrefix(remarks?: string | null) {
+    if (!remarks) return ''
+    if (kind === 'sale-return') return remarks.replace(/^SALES RETURN\.?\s*/, '')
+    if (kind === 'purchase-return') return remarks.replace(/^PURCHASE RETURN\.?\s*/, '')
+    return remarks
+  }
 
   function focusBatch() {
     const select = batchSelectRef.current
@@ -329,6 +479,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     setBatchNo('')
     setExpiry('')
     setQtyIn(1)
+    setMrpIn(0)
     setRateIn(0)
     setDiscIn(nextDisc)
     setSpecialIn(0)
@@ -426,7 +577,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     setEntryName(hit.name)
     setQtyIn(1)
     setDiscIn(billDisc)
-    const typedRate = kind === 'purchase' || kind === 'purchase-return' ? 0 : Number(hit.sale_rate ?? hit.mrp ?? 0)
+    const typedRate = kind === 'purchase' || kind === 'purchase-return' ? 0 : Number(hit.sale_rate ?? 0)
     setRateIn(typedRate)
     setBatches([])
     setBatchNo('')
@@ -514,7 +665,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       return
     }
     const qty = Math.max(1, Math.round(qtyIn) || 1)
-    const problem = stockError(current, batches, batchNo, qty)
+    const problem = isEdit ? null : stockError(current, batches, batchNo, qty)
     if (problem) {
       setError(problem)
       qtyRef.current?.focus()
@@ -528,6 +679,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       item_type: itemType,
       stock_qty: current.stock_qty,
       quantity: String(qty),
+      mrp: String(mrpIn || 0),
       rate: String(rateIn || 0),
       batch_no: batchNo,
       expiry_date: expiry,
@@ -550,7 +702,7 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
 
   function commitQty(l: Line, raw: number) {
     const qty = Math.max(1, Math.round(raw) || 1)
-    const problem = stockError({ id: l.item_id, name: l.name, stock_qty: l.stock_qty }, l.batches, l.batch_no, qty, l.key)
+    const problem = isEdit || l.existing ? null : stockError({ id: l.item_id, name: l.name, stock_qty: l.stock_qty }, l.batches, l.batch_no, qty, l.key)
     if (problem) {
       setError(problem)
       return
@@ -605,19 +757,20 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     return {
       item_id: l.item_id,
       quantity: Math.max(1, Math.floor(n(l.quantity))),
+      mrp: n(l.mrp),
       rate: n(l.rate),
       batch_no: l.batch_no.trim() || null,
       expiry_date: l.expiry_date || null,
       tax_percent: showMoney ? n(l.tax_percent) : 0,
       line_discount_percent: showMoney ? n(l.disc_percent) : 0,
-      ...(purchaseDiscounts
+      ...(purchaseDiscounts || kind === 'purchase-return'
         ? { special_discount_percent: n(l.special_percent), cash_discount_percent: n(l.cash_percent) }
         : {}),
     }
   }
 
   async function save() {
-    if (busyRef.current) return
+    if (busyRef.current || loadingBill) return
     setError(null)
     if (!lines.length) {
       setError('Add at least one item')
@@ -692,6 +845,17 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     busyRef.current = true
     setBusy(true)
     try {
+      if (isEdit) {
+        const res = await api.put<Saved>(`${detailBase}/${editId}`, body)
+        if (onSaved) {
+          onSaved(res)
+        } else {
+          setSaved(res)
+          setEditingBillNo(res.bill_no || editingBillNo)
+          setLines((prev) => prev.map((l) => ({ ...l, existing: true })))
+        }
+        return
+      }
       const res = await api.post<Saved>(cfg.postPath, body)
       resetBill()
       setSaved(res)
@@ -714,6 +878,39 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
     } finally {
       busyRef.current = false
       setBusy(false)
+    }
+  }
+
+  async function deleteBill() {
+    if (!isEdit || !editId || busyRef.current) return
+    const label = editingBillNo || editId
+    if (
+      !window.confirm(
+        `Delete bill ${label}? It will be removed from the register and stock, and the deletion will be recorded in the audit log.`,
+      )
+    ) {
+      return
+    }
+    busyRef.current = true
+    setBusy(true)
+    setDeleting(true)
+    setError(null)
+    try {
+      const res = await api.delete<Saved>(`${detailBase}/${editId}`)
+      if (onDeleted) {
+        onDeleted(res)
+      } else {
+        resetBill()
+        setEditingBillNo('')
+        setSaved(null)
+        setDeletedNo(res.bill_no || label)
+      }
+    } catch (e) {
+      setError(errMsg(e))
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+      setDeleting(false)
     }
   }
 
@@ -758,24 +955,30 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
       : current.stock_qty
 
   const columns = !showMoney
-    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Amount']
+    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Rate', 'Amount']
     : purchaseDiscounts
-      ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Spl Disc%', 'Cash Disc%', 'Tax%', 'Amount']
-      : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'Rate', 'Disc%', 'Tax%', 'Amount']
+      ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Rate', 'Disc%', 'Spl Disc%', 'Cash Disc%', 'Tax%', 'Amount']
+      : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Rate', 'Disc%', 'Tax%', 'Amount']
 
   return (
     <div className={cfg.party === 'patient' ? 'med-bill' : 'med-bill no-pay'}>
       {error && <div className="mb-banner error">{error}</div>}
+      {loadingBill && <div className="mb-banner">Loading bill…</div>}
       {saved && (
         <div className="mb-banner ok">
-          Saved <strong>{saved.bill_no}</strong> — net {fmtMoney(saved.net_amount)}
+          {isEdit ? 'Updated' : 'Saved'} <strong>{saved.bill_no}</strong> — net {fmtMoney(saved.net_amount)}
+        </div>
+      )}
+      {deletedNo && (
+        <div className="mb-banner ok">
+          Deleted <strong>{deletedNo}</strong> — recorded in the audit log
         </div>
       )}
 
       <div className="mb-row">
         <span className="mb-label">Bill No</span>
-        <span className="mb-bill-no" title="The bill number is created when you save.">
-          {lastInfo?.next_preview || '—'}
+        <span className="mb-bill-no" title={isEdit ? 'Saved bill number' : 'The bill number is created when you save.'}>
+          {isEdit ? editingBillNo || '…' : lastInfo?.next_preview || '—'}
         </span>
         <span className="mb-label">Date</span>
         <input className="mb-input mb-date" type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
@@ -795,9 +998,21 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
             />
           </>
         )}
-        <span className="mb-hint">{lastInfo?.last_bill_no ? `Last ${lastInfo.last_bill_no}` : cfg.hint || 'Number assigned on save'}</span>
-        <button type="button" className="mb-btn mb-btn-primary" data-save-shortcut disabled={busy} onClick={() => void save()}>
-          {busy ? '…' : `F9 — ${cfg.saveLabel}`}
+        <span className="mb-hint">
+          {isEdit ? 'Editing saved bill' : lastInfo?.last_bill_no ? `Last ${lastInfo.last_bill_no}` : cfg.hint || 'Number assigned on save'}
+        </span>
+        {onClose && (
+          <button type="button" className="mb-btn" disabled={busy} onClick={onClose}>
+            Close
+          </button>
+        )}
+        {isEdit && (
+          <button type="button" className="mb-btn mb-btn-danger" disabled={busy || loadingBill} onClick={() => void deleteBill()}>
+            {deleting ? 'Deleting…' : 'Delete Bill'}
+          </button>
+        )}
+        <button type="button" className="mb-btn mb-btn-primary" data-save-shortcut disabled={busy || loadingBill} onClick={() => void save()}>
+          {busy ? '…' : isEdit ? 'F9 — Update' : `F9 — ${cfg.saveLabel}`}
         </button>
       </div>
 
@@ -1036,6 +1251,24 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
+              focusAndSelect(mrpRef.current)
+            }
+          }}
+        />
+        <span className="mb-label">MRP</span>
+        <input
+          ref={mrpRef}
+          className="mb-input mb-narrow"
+          type="number"
+          min={0}
+          step={0.01}
+          value={mrpIn}
+          disabled={!ready}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setMrpIn(Number(e.target.value) || 0)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
               focusAndSelect(rateRef.current)
             }
           }}
@@ -1174,6 +1407,12 @@ export function PharmacyBillForm({ kind }: { kind: PharmacyBillKind }) {
                       </td>
                       <td>
                         <EditableNum value={n(l.quantity)} decimals={0} onCommit={(value) => commitQty(l, value)} />
+                      </td>
+                      <td>
+                        <EditableNum
+                          value={n(l.mrp)}
+                          onCommit={(value) => patchLine(l.key, { mrp: String(value) })}
+                        />
                       </td>
                       <td>
                         <EditableNum value={n(l.rate)} onCommit={(value) => patchLine(l.key, { rate: String(value) })} />

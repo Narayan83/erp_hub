@@ -22,6 +22,7 @@ def _base_query():
 
 
 def _to_out(user: User) -> UserOut:
+    mappings = [m for m in (user.role_mappings or []) if m.role and m.role.is_active]
     return UserOut(
         id=user.id,
         username=user.username,
@@ -31,11 +32,8 @@ def _to_out(user: User) -> UserOut:
         user_type_id=user.user_type_id,
         user_type_name=user.user_type.name if user.user_type else None,
         is_active=user.is_active,
-        roles=[
-            m.role.role_name
-            for m in (user.role_mappings or [])
-            if m.role and m.role.is_active
-        ],
+        roles=[m.role.role_name for m in mappings],
+        role_ids=[m.role_id for m in mappings],
         created_at=user.created_at,
         updated_at=user.updated_at,
     )
@@ -70,6 +68,27 @@ async def _ids_taken(
     return (await session.execute(stmt)).scalars().first()
 
 
+async def _validate_role_ids(session: AsyncSession, role_ids: list[str]) -> None:
+    unique = list(dict.fromkeys(role_ids))
+    if not unique:
+        return
+    rows = (await session.execute(select(Role).where(Role.id.in_(unique)))).scalars().all()
+    found = {r.id for r in rows if r.is_active}
+    if found != set(unique):
+        raise HTTPException(status_code=400, detail="Invalid role")
+
+
+async def _replace_role_mappings(session: AsyncSession, user_id: str, role_ids: list[str]) -> None:
+    existing = (
+        await session.execute(select(UserRoleMapping).where(UserRoleMapping.user_id == user_id))
+    ).scalars().all()
+    for mapping in existing:
+        await session.delete(mapping)
+    await session.flush()
+    for idx, role_id in enumerate(dict.fromkeys(role_ids)):
+        session.add(UserRoleMapping(user_id=user_id, role_id=role_id, priority=idx + 1))
+
+
 async def _grant_super_admin(session: AsyncSession, user_id: str) -> None:
     """Products without a role-mapping screen still need a new user who can sign in."""
     has_role_screen = (
@@ -98,9 +117,14 @@ async def _grant_super_admin(session: AsyncSession, user_id: str) -> None:
 
 @router.get("", response_model=list[UserOut])
 async def list_users(
-    _u: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+    active_only: bool = False,
+    _u: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
 ):
-    result = await session.execute(_base_query().order_by(User.full_name))
+    query = _base_query().order_by(User.full_name)
+    if active_only:
+        query = query.where(User.is_active.is_(True))
+    result = await session.execute(query)
     return [_to_out(u) for u in result.scalars().all()]
 
 
@@ -123,6 +147,8 @@ async def create_user(
         user_type = await session.get(UserType, data.user_type_id)
         if user_type is None or not user_type.is_active:
             raise HTTPException(status_code=400, detail="Invalid user type")
+    if data.role_ids is not None:
+        await _validate_role_ids(session, data.role_ids)
     user = User(
         username=username,
         email=email,
@@ -134,13 +160,18 @@ async def create_user(
     )
     session.add(user)
     await session.flush()
-    await _grant_super_admin(session, user.id)
-    await session.flush()
+    if data.role_ids is not None:
+        await _replace_role_mappings(session, user.id, data.role_ids)
+        await session.flush()
+    else:
+        await _grant_super_admin(session, user.id)
+        await session.flush()
     result = await session.execute(_base_query().where(User.id == user.id))
     return _to_out(result.scalar_one())
 
 
 @router.patch("/{user_id}", response_model=UserOut)
+@router.put("/{user_id}", response_model=UserOut)
 async def update_user(
     user_id: str,
     data: UserUpdate,
@@ -152,6 +183,7 @@ async def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     payload = data.model_dump(exclude_unset=True)
     password = payload.pop("password", None)
+    role_ids = payload.pop("role_ids", None)
     if _protected(user) and payload.get("is_active") is False:
         raise HTTPException(status_code=400, detail="Cannot deactivate the default admin user")
     if "username" in payload or "email" in payload:
@@ -171,6 +203,8 @@ async def update_user(
         user_type = await session.get(UserType, payload["user_type_id"])
         if user_type is None or not user_type.is_active:
             raise HTTPException(status_code=400, detail="Invalid user type")
+    if role_ids is not None:
+        await _validate_role_ids(session, role_ids)
     if "full_name" in payload and isinstance(payload["full_name"], str):
         payload["full_name"] = payload["full_name"].strip()
     if "phone" in payload:
@@ -180,6 +214,9 @@ async def update_user(
     if password:
         user.hashed_password = get_password_hash(password)
     await session.flush()
+    if role_ids is not None:
+        await _replace_role_mappings(session, user.id, role_ids)
+        await session.flush()
     result = await session.execute(_base_query().where(User.id == user.id))
     return _to_out(result.scalar_one())
 

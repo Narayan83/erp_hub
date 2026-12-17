@@ -45,6 +45,8 @@ type Props<Row> = {
   rowKind?: (row: Row) => ErpGridRowKind | undefined
   emptyMessage?: string
   remote?: ErpGridRemoteState
+  /** Fired for record-row clicks; ignored for group/subtotal/total rows and clicks on interactive cell content. */
+  onRowClick?: (row: Row) => void
 }
 
 type GridPreferences = {
@@ -171,6 +173,7 @@ function ErpDataGridView<Row>({
   rowKind,
   emptyMessage = 'No records',
   remote,
+  onRowClick,
   persistenceKey,
 }: Props<Row> & { persistenceKey: string }) {
   const [preferences, setPreferences] = useState(() => readPreferences(persistenceKey))
@@ -404,7 +407,21 @@ function ErpDataGridView<Row>({
       )
     }
     return (
-      <tr className={entry.kind ? `erp-grid-${entry.kind}-row` : undefined} key={rowKey?.(entry.row, entry.index) ?? entry.index}>
+      <tr
+        className={entry.kind ? `erp-grid-${entry.kind}-row` : undefined}
+        key={rowKey?.(entry.row, entry.index) ?? entry.index}
+        style={onRowClick && !entry.kind ? { cursor: 'pointer' } : undefined}
+        title={onRowClick && !entry.kind ? 'Click to open' : undefined}
+        onClick={
+          onRowClick && !entry.kind
+            ? (event) => {
+                const target = event.target as HTMLElement
+                if (target.closest('button, a, input, select, textarea')) return
+                onRowClick(entry.row)
+              }
+            : undefined
+        }
+      >
         {orderedColumns.map((column) => (
           <td
             key={column.key}

@@ -46,6 +46,7 @@ class UserTypeIn(BaseModel):
     code: str
     name: str
     sort_order: int = 0
+    maps_to_doctor: bool = False
     is_active: bool = True
 
 
@@ -54,6 +55,7 @@ class UserTypeOut(ORMModel):
     code: str
     name: str
     sort_order: int
+    maps_to_doctor: bool = False
     is_active: bool
 
 

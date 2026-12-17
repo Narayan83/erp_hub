@@ -7,14 +7,25 @@ from typing import Any
 
 
 def _template_orientation(layout: dict[str, Any] | None, fmt: str, fallback: str) -> str:
-    """Use the orientation shown in Print Master. That is what the designer saves."""
+    """Use the orientation shown in the designer sheet. That is what the designer saves.
+
+    The designer's per-format page meta wins over the Print Master config column so
+    a custom page sized 210 × 148 mm set to portrait stays portrait in preview and
+    print instead of being relabelled landscape from the config default.
+    """
+    page_meta = (layout or {}).get("page") or {}
+    fmt_u = str(fmt or "").upper()
+    meta: dict[str, Any] = {}
+    for key, value in page_meta.items():
+        if isinstance(value, dict) and str(key).upper() == fmt_u:
+            meta = value
+            break
+    meta_orientation = str(meta.get("orientation") or "").lower()
+    if meta_orientation in {"portrait", "landscape"}:
+        return meta_orientation
     saved = str(fallback or "").lower()
     if saved in {"portrait", "landscape"}:
         return saved
-    page_meta = ((layout or {}).get("page") or {}).get(fmt) or {}
-    meta_orientation = str(page_meta.get("orientation") or "").lower()
-    if meta_orientation in {"portrait", "landscape"}:
-        return meta_orientation
     return "portrait"
 
 
@@ -116,13 +127,14 @@ def resolve_print_format(cfg: Any, layout: dict[str, Any] | None = None) -> str:
 
 def resolve_print_page_mm(cfg: Any, layout: dict[str, Any] | None = None) -> tuple[float, float, str]:
     """Return (width_mm, height_mm, orientation) from the template page, not a default A4."""
-    from erp_core.printing.layouts import paper_mm
+    from erp_core.printing.layouts import paper_mm, resolve_format
 
     orientation = str(getattr(cfg, "orientation", None) or "portrait").lower()
     if orientation not in {"portrait", "landscape"}:
         orientation = "portrait"
     layout = layout if isinstance(layout, dict) else None
-    fmt = resolve_print_format(cfg, layout)
+    paper = resolve_print_format(cfg, layout)
+    fmt = resolve_format(layout, paper)
     if fmt == "CUSTOM":
         width = float(getattr(cfg, "custom_width_mm", None) or 0)
         height = float(getattr(cfg, "custom_height_mm", None) or 0)

@@ -41,10 +41,10 @@ import { CancellationBillReportPage } from './pages/hospital/reports/Cancellatio
 import { ModificationBillReportPage } from './pages/hospital/reports/ModificationBillReportPage'
 import { UserManagementPage } from './pages/core/UserManagementPage'
 import { HospitalUserMasterPage } from './pages/hospital/users/HospitalUserMasterPage'
-import { UserTypePage } from './pages/hospital/users/UserTypePage'
-import { RoleManagementPage } from './pages/hospital/users/RoleManagementPage'
-import { RoleMenuPermissionsPage } from './pages/hospital/users/RoleMenuPermissionsPage'
-import { UserRoleMappingPage } from './pages/hospital/users/UserRoleMappingPage'
+import { UserTypePage } from './pages/core/users/UserTypePage'
+import { RoleManagementPage } from './pages/core/users/RoleManagementPage'
+import { RoleMenuPermissionsPage } from './pages/core/users/RoleMenuPermissionsPage'
+import { UserRoleMappingPage } from './pages/core/users/UserRoleMappingPage'
 import { ShortBillPage } from './pages/hospital/transactions/ShortBillPage'
 import { SingleServiceOpdBillPage } from './pages/hospital/transactions/SingleServiceOpdBillPage'
 import { ScanBillPage } from './pages/hospital/transactions/ScanBillPage'
@@ -75,6 +75,7 @@ import { PharmacyRegisterPage } from './pages/hospital/pharmacy/PharmacyRegister
 import { MedicineIndentPage } from './pages/hospital/pharmacy/MedicineIndentPage'
 import { SupplierMasterPage } from './pages/hospital/pharmacy/SupplierMasterPage'
 import { MedicineGroupPage } from './pages/hospital/pharmacy/MedicineGroupPage'
+import { PharmacyCodeMasterPage } from './pages/hospital/pharmacy/PharmacyCodeMasterPage'
 import { LabTestMasterPage } from './pages/hospital/pathology/LabTestMasterPage'
 import { ParameterMappingPage } from './pages/hospital/pathology/ParameterMappingPage'
 import { NormalRangePage } from './pages/hospital/pathology/NormalRangePage'
@@ -83,7 +84,7 @@ import { PathologyWorkListPage } from './pages/hospital/pathology/PathologyWorkL
 import { UnitMasterPage } from './pages/hospital/pathology/UnitMasterPage'
 import { DocumentScanPage } from './pages/hospital/medical_records/DocumentScanPage'
 import { DashboardShortcutPage } from './pages/hospital/masters/DashboardShortcutPage'
-import { NotificationSetupPage } from './pages/hospital/users/NotificationSetupPage'
+import { NotificationSetupPage } from './pages/core/users/NotificationSetupPage'
 import { AssignMedicineGroupPage } from './pages/hospital/pharmacy/AssignMedicineGroupPage'
 import { renderKramcopMenuPage } from './kramcop/menuPages'
 import { renderContractFarmingMenuPage } from './contract_farming/menuPages'
@@ -243,6 +244,9 @@ const PAGES: Record<string, () => ReactNode> = {
   // Shortcuts / assignments
   dashboard_shortcut_setup: () => <DashboardShortcutPage />,
   assign_medicine_to_group: () => <AssignMedicineGroupPage />,
+  company_creation: () => (
+    <PharmacyCodeMasterPage title="Company Creation" masterType="MC" />
+  ),
   assign_services_to_group: () => <AssignServicesGroupPage />,
   assign_services_to_package: () => <AssignServicesPackagePage />,
 
@@ -298,15 +302,79 @@ const CORE_CODES = new Set([
   'balance_sheet',
   'payment_mode_creation',
   'user_addition_modification',
+  'user_type_creation',
+  'role_management',
+  'role_menu_permissions',
+  'user_role_mapping',
+  'notification_setup',
   'menu_creation',
   'dashboard_shortcut_setup',
 ])
+
+// User management is core functionality: these menu codes resolve to the
+// shared core screens for every product, including products added later
+// (no per-product user screens needed). Hospital keeps its doctor-aware
+// user master and /hospital APIs; GenERP keeps its richer user master and
+// role-permissions screens, which talk to its own /users endpoints.
+const USER_MANAGEMENT_CODES = new Set([
+  'user_addition_modification',
+  'user_type_creation',
+  'role_management',
+  'role_menu_permissions',
+  'user_role_mapping',
+  'notification_setup',
+])
+
+function renderCoreUserPage(menuCode: string): ReactNode {
+  switch (menuCode) {
+    case 'user_type_creation':
+      return <UserTypePage />
+    case 'role_management':
+      return <RoleManagementPage />
+    case 'role_menu_permissions':
+      return <RoleMenuPermissionsPage />
+    case 'user_role_mapping':
+      return <UserRoleMappingPage />
+    case 'notification_setup':
+      return <NotificationSetupPage />
+    default:
+      return <UserManagementPage />
+  }
+}
+
+function renderHospitalUserPage(menuCode: string): ReactNode {
+  switch (menuCode) {
+    case 'user_type_creation':
+      return <UserTypePage apiBase="/hospital" doctorMapping />
+    case 'role_management':
+      return <RoleManagementPage apiBase="/hospital" />
+    case 'role_menu_permissions':
+      return <RoleMenuPermissionsPage apiBase="/hospital" />
+    case 'user_role_mapping':
+      return <UserRoleMappingPage apiBase="/hospital" />
+    case 'notification_setup':
+      return <NotificationSetupPage apiBase="/hospital" />
+    default:
+      return <HospitalUserMasterPage />
+  }
+}
 
 export function renderMenuPage(code: string, product = '') {
   const menuCode = code.trim().toLowerCase().replace(/[\s-]+/g, '_')
   if (menuCode === 'menu_creation') return <MenuManagementPage />
   if (menuCode === 'dashboard_shortcut_setup') return <DashboardShortcutPage />
   if (menuCode === 'print_template_designer') return <BillTemplateDesignerPage />
+  if (menuCode === 'kc_roles') return <RoleManagementPage />
+  if (USER_MANAGEMENT_CODES.has(menuCode)) {
+    if (product === 'hospital') return renderHospitalUserPage(menuCode)
+    if (
+      product === 'generp' &&
+      (menuCode === 'user_addition_modification' || menuCode === 'role_menu_permissions')
+    ) {
+      return renderGenerpMenuPage(code)
+    }
+    return renderCoreUserPage(menuCode)
+  }
   if (product === 'generp') return renderGenerpMenuPage(code)
   if (product === 'kramcop') {
     const page = renderKramcopMenuPage(code)
@@ -326,9 +394,6 @@ export function renderMenuPage(code: string, product = '') {
         note="This screen is not part of the current product."
       />
     )
-  }
-  if (product === 'hospital' && code === 'user_addition_modification') {
-    return <HospitalUserMasterPage />
   }
   const render = PAGES[code]
   if (render) return render()

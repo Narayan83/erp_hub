@@ -11,7 +11,6 @@ import { CorePrintPreviewHost } from '../print/CorePrintPreview'
 export function AppLayout() {
   const { code } = useParams()
   const { user, menus, product, displayName, logout } = useAuth()
-  const isHospital = (product || '').toLowerCase() === 'hospital'
   const [profileName, setProfileName] = useState('')
 
   useEffect(() => {
@@ -53,7 +52,7 @@ export function AppLayout() {
       cancelled = true
       window.removeEventListener(PROFILE_NAME_EVENT, onName)
     }
-  }, [product, isHospital])
+    }, [product])
 
   return (
     <MenuOverlayProvider currentCode={code || 'dashboard'}>
@@ -67,8 +66,8 @@ export function AppLayout() {
           onLogout={logout}
         />
         <main className="erp-main">
-          {/* Popup shortcuts are hospital UI; print preview host is shared for any product. */}
-          {isHospital ? <HospitalShortcutBar /> : null}
+          {/* Shortcut bar is shared by every product; popups resolve pages via renderMenuPage. */}
+          <HospitalShortcutBar />
           <Outlet />
           <CorePrintPreviewHost />
         </main>

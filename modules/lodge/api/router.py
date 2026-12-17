@@ -1,17 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
-from erp_core.api.deps import get_current_user
-from erp_core.models.auth import User
+from modules.lodge.api.endpoints import lodge as lodge_endpoints
 
 lodge_api = APIRouter()
 module_api = lodge_api
 MOUNT_PREFIX = "/lodge"
 
-
-@lodge_api.get("/status")
-async def status(_: User = Depends(get_current_user)):
-    return {
-        "module": "lodge",
-        "status": "stub",
-        "message": "Migrate rooms/stays/staff from D:/fullstack/others/lodge after GenERP",
-    }
+lodge_api.include_router(lodge_endpoints.router, tags=["lodge"])

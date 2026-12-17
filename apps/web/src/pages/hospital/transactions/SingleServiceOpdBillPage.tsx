@@ -409,25 +409,18 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
                 <input className="hms-field" type="date" required value={billDate} onChange={(e) => setBillDate(e.target.value)} />
               </FieldWrap>
             </div>
-            {option?.use_patient_id ? (
-              <PatientFind
-                selected={patient}
-                onSelect={(p) => {
-                  setPatient(p)
-                  setPatientName(p.full_name)
-                }}
-              />
-            ) : (
-              <FieldWrap label="Patient Name" required>
-                <input
-                  className="hms-field"
-                  required
-                  placeholder="Patient name"
-                  value={patientName}
-                  onChange={(e) => setPatientName(e.target.value)}
-                />
-              </FieldWrap>
-            )}
+            <PatientFind
+              selected={patient}
+              onSelect={(p) => {
+                setPatient(p)
+                setPatientName(p.full_name)
+              }}
+              onClear={() => {
+                setPatient(null)
+                setPatientName('')
+              }}
+              label={option?.use_patient_id ? 'Patient Id' : 'Patient Name'}
+            />
             <div className="hms-actions">
               <button className="hms-btn" type="button" onClick={() => setRecordsOpen(true)}>
                 Patient Records

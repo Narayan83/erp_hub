@@ -25,6 +25,11 @@ MENUS: list[tuple[str, str, str | None, int]] = [
         "daybook",
         "balance_sheet",
         "user_addition_modification",
+        "user_type_creation",
+        "role_management",
+        "role_menu_permissions",
+        "user_role_mapping",
+        "notification_setup",
     }
 ]
 

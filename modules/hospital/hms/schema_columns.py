@@ -337,9 +337,83 @@ END $$;
 """
 
 
+_PHARMACY_NEW_COLUMNS_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_code_masters'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_code_masters ADD COLUMN IF NOT EXISTS address TEXT',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_items'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_items ADD COLUMN IF NOT EXISTS factor NUMERIC(8, 2) DEFAULT 1',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_items DROP COLUMN IF EXISTS mrp',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_items ADD COLUMN IF NOT EXISTS company_id UUID',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_items ADD COLUMN IF NOT EXISTS hsn_code VARCHAR(20)',
+        sch
+      );
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_items ADD COLUMN IF NOT EXISTS tax_rate NUMERIC(6, 2)',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_sale_bill_lines'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_sale_bill_lines ADD COLUMN IF NOT EXISTS mrp NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format('UPDATE %I.pharmacy_sale_bill_lines SET mrp = 0 WHERE mrp IS NULL', sch);
+      EXECUTE format('ALTER TABLE %I.pharmacy_sale_bill_lines ALTER COLUMN mrp SET DEFAULT 0', sch);
+      EXECUTE format('ALTER TABLE %I.pharmacy_sale_bill_lines ALTER COLUMN mrp SET NOT NULL', sch);
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'pharmacy_purchase_bill_lines'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.pharmacy_purchase_bill_lines ADD COLUMN IF NOT EXISTS mrp NUMERIC(12, 2) NOT NULL DEFAULT 0',
+        sch
+      );
+      EXECUTE format('UPDATE %I.pharmacy_purchase_bill_lines SET mrp = 0 WHERE mrp IS NULL', sch);
+      EXECUTE format('ALTER TABLE %I.pharmacy_purchase_bill_lines ALTER COLUMN mrp SET DEFAULT 0', sch);
+      EXECUTE format('ALTER TABLE %I.pharmacy_purchase_bill_lines ALTER COLUMN mrp SET NOT NULL', sch);
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
 async def ensure_hospital_columns(conn: AsyncConnection) -> None:
     await conn.execute(text(_SQL))
     await conn.execute(text(_GUARDIAN_SQL))
     await conn.execute(text(_PATHOLOGY_WALKIN_SQL))
     await conn.execute(text(_PATIENT_DOCUMENT_SQL))
     await conn.execute(text(_PHARMACY_PURCHASE_DISCOUNT_SQL))
+    await conn.execute(text(_PHARMACY_NEW_COLUMNS_SQL))

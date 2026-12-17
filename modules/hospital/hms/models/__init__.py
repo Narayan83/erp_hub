@@ -1,5 +1,6 @@
 """Hospital HMS models (shared auth/accounts types re-exported from erp_core via shims)."""
 
+from modules.hospital.hms.models.audit_log import HmsAuditLog
 from modules.hospital.hms.models.authority import Authority
 from modules.hospital.hms.models.base import TimestampMixin
 from modules.hospital.hms.models.billing_package import BillingPackage, BillingPackageItem
@@ -72,6 +73,7 @@ from modules.hospital.hms.models.ward import Ward
 __all__ = [
     "TimestampMixin",
     "Authority",
+    "HmsAuditLog",
     "BillingPackage",
     "BillingPackageItem",
     "BillingStructureMapping",

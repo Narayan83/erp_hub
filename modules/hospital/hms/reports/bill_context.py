@@ -471,6 +471,7 @@ def _pharmacy_line_rows(lines: list[Any]) -> list[dict[str, Any]]:
                 "expiry_date": _fmt_date(_bill_field(line, "expiry_date")),
                 "unit": _bill_field(line, "unit", "") or "",
                 "schedule": _bill_field(line, "schedule", "") or "",
+                "mrp": _fmt_money(_bill_field(line, "mrp", 0)),
                 "rate": _fmt_money(_bill_field(line, "rate", 0)),
                 "qty": _bill_field(line, "quantity", 1),
                 "line_amount": _fmt_money(_bill_field(line, "amount", 0)),

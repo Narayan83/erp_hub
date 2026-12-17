@@ -7,7 +7,7 @@ import {
   BookOpen, Wallet, ArrowLeftRight, Scale, UserCog, BedDouble,
   FlaskConical, Pill, ClipboardList, Package, ShoppingCart, Boxes,
   DoorOpen, CalendarCheck, FileText, BadgeDollarSign, Contact, Circle,
-  LayoutTemplate, Landmark, Sprout,
+  LayoutTemplate, Landmark, Sprout, ShieldCheck, KeyRound, UserCheck, Bell,
 } from "lucide-react";
 import "./sidebar.css";
 
@@ -54,6 +54,12 @@ const ICONS = {
   daybook: ClipboardList,
   balance_sheet: Scale,
   user_addition_modification: UserCog,
+  user_type_creation: Users,
+  role_management: ShieldCheck,
+  kc_roles: ShieldCheck,
+  role_menu_permissions: KeyRound,
+  user_role_mapping: UserCheck,
+  notification_setup: Bell,
   pathology_placeholder: FlaskConical,
   pharmacy_placeholder: Pill,
   product_creation: Package,

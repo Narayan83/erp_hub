@@ -183,6 +183,17 @@
   color: #fff;
 }
 
+.med-bill .mb-btn-danger {
+  border-color: var(--mb-danger);
+  color: var(--mb-danger);
+}
+
+.med-bill .mb-btn-danger:hover:not(:disabled) {
+  background: var(--mb-danger);
+  border-color: var(--mb-danger);
+  color: #fff;
+}
+
 .med-bill .mb-body {
   display: grid;
   grid-template-columns: 1fr minmax(240px, 320px);

@@ -658,3 +658,52 @@ select.hms-field.hms-age-unit {
   max-height: 92vh;
   background: #fff;
 }
+.hms-patient-find {
+  position: relative;
+}
+.hms-patient-find-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 2px);
+  left: 0;
+  width: min(420px, 70vw);
+  max-height: 240px;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--hms-line);
+  border-radius: 4px;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 18%);
+}
+.hms-patient-find-list button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.hms-patient-find-list button.active,
+.hms-patient-find-list button:hover {
+  background: #dbeafe;
+}
+.hms-patient-find-list b {
+  flex: 0 0 auto;
+  min-width: 72px;
+}
+.hms-patient-find-list span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hms-patient-find-list em {
+  flex: 0 0 auto;
+  color: var(--hms-muted);
+  font-style: normal;
+  font-size: 12px;
+}

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.hospital.hms.api.deps import get_current_user, get_session
@@ -205,10 +205,11 @@ async def delete_group_mapping(
 @router.post("/sale-bills", response_model=PharmacySaleBillRead, status_code=201)
 async def create_sale_bill(
     data: PharmacySaleBillCreate,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
     session: AsyncSession = Depends(get_session),
 ):
-    return await PharmacyBillService(session).create_sale_bill(data)
+    return await PharmacyBillService(session).create_sale_bill(data, current_user, x_menu_code)
 
 
 @router.get("/sale-bills/last-info", response_model=PharmacyLastBillInfo)
@@ -271,11 +272,12 @@ async def list_sale_bills(
 @router.post("/sale-returns", response_model=PharmacySaleBillRead, status_code=201)
 async def create_sale_return(
     data: PharmacySaleBillCreate,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
     session: AsyncSession = Depends(get_session),
 ):
     data.bill_kind = "return"
-    return await PharmacyBillService(session).create_sale_bill(data)
+    return await PharmacyBillService(session).create_sale_bill(data, current_user, x_menu_code)
 
 
 @router.get("/sale-returns/last-info", response_model=PharmacyLastBillInfo)
@@ -325,13 +327,35 @@ async def get_sale_bill(
     return await PharmacyBillService(session).get_sale_bill(bill_id)
 
 
+@router.put("/sale-bills/{bill_id}", response_model=PharmacySaleBillRead)
+async def update_sale_bill(
+    bill_id: str,
+    data: PharmacySaleBillCreate,
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
+    session: AsyncSession = Depends(get_session),
+):
+    return await PharmacyBillService(session).update_sale_bill(bill_id, data, current_user, x_menu_code)
+
+
+@router.delete("/sale-bills/{bill_id}", response_model=PharmacySaleBillRead)
+async def delete_sale_bill(
+    bill_id: str,
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
+    session: AsyncSession = Depends(get_session),
+):
+    return await PharmacyBillService(session).delete_sale_bill(bill_id, current_user, x_menu_code)
+
+
 @router.post("/purchase-bills", response_model=PharmacyPurchaseBillRead, status_code=201)
 async def create_purchase_bill(
     data: PharmacyPurchaseBillCreate,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
     session: AsyncSession = Depends(get_session),
 ):
-    return await PharmacyBillService(session).create_purchase_bill(data)
+    return await PharmacyBillService(session).create_purchase_bill(data, current_user, x_menu_code)
 
 
 @router.get("/purchase-bills/last-info", response_model=PharmacyLastBillInfo)
@@ -398,11 +422,12 @@ async def list_purchase_bills(
 @router.post("/purchase-returns", response_model=PharmacyPurchaseBillRead, status_code=201)
 async def create_purchase_return(
     data: PharmacyPurchaseBillCreate,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
     session: AsyncSession = Depends(get_session),
 ):
     data.bill_kind = "return"
-    return await PharmacyBillService(session).create_purchase_bill(data)
+    return await PharmacyBillService(session).create_purchase_bill(data, current_user, x_menu_code)
 
 
 @router.post("/indents", response_model=PharmacySaleBillRead, status_code=201)
@@ -421,6 +446,27 @@ async def get_purchase_bill(
     session: AsyncSession = Depends(get_session),
 ):
     return await PharmacyBillService(session).get_purchase_bill(bill_id)
+
+
+@router.put("/purchase-bills/{bill_id}", response_model=PharmacyPurchaseBillRead)
+async def update_purchase_bill(
+    bill_id: str,
+    data: PharmacyPurchaseBillCreate,
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
+    session: AsyncSession = Depends(get_session),
+):
+    return await PharmacyBillService(session).update_purchase_bill(bill_id, data, current_user, x_menu_code)
+
+
+@router.delete("/purchase-bills/{bill_id}", response_model=PharmacyPurchaseBillRead)
+async def delete_purchase_bill(
+    bill_id: str,
+    current_user: User = Depends(get_current_user),
+    x_menu_code: str | None = Header(None, alias="X-Menu-Code"),
+    session: AsyncSession = Depends(get_session),
+):
+    return await PharmacyBillService(session).delete_purchase_bill(bill_id, current_user, x_menu_code)
 
 
 @router.get("/reports/sales-register", response_model=list[PharmacySalesRegisterRow])

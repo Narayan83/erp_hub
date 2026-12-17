@@ -1512,10 +1512,10 @@ def choose_preview_paper(
     """Choose the driver sheet that prints the preview at its real size.
 
     ``papers`` are ``(name, width, height)`` in hundredths of an inch, the way
-    Windows lists them. A half A4 fed like A4 is already 210 mm wide, so a
-    210×148 preview is drawn across that width, at the top, and is not rotated.
-    A stock landscape page is the one case that uses the landscape flag: A4 is
-    stored 210×297, and the preview is the wide sheet 297×210.
+    Windows lists them. A stock page (A4, A5, ...) that matches exactly uses the
+    driver paper. Any custom designer page size (for example 210 × 148 mm) uses
+    custom paper dimensions so the printer is not switched to A4 or another
+    stock sheet just because its width happens to match.
     """
     want_w = _hundredths_mm(width_mm)
     want_h = _hundredths_mm(height_mm)
@@ -1523,20 +1523,6 @@ def choose_preview_paper(
 
     def close(left: int, right: int) -> bool:
         return abs(int(left) - int(right)) <= tol
-
-    hosts: list[tuple[int, str, int, int]] = []
-    for name, paper_w, paper_h in papers:
-        if close(paper_w, want_w) and paper_h + tol >= want_h and paper_h + tol >= paper_w:
-            hosts.append((paper_h, name, paper_w, paper_h))
-    if hosts:
-        _, name, paper_w, paper_h = min(hosts)
-        return {
-            "paper_w": paper_w,
-            "paper_h": paper_h,
-            "landscape": False,
-            "draw_top": not close(paper_h, want_h),
-            "custom": False,
-        }
 
     exact: list[tuple[int, str, int, int]] = []
     for name, paper_w, paper_h in papers:
@@ -1548,20 +1534,6 @@ def choose_preview_paper(
             "paper_w": paper_w,
             "paper_h": paper_h,
             "landscape": False,
-            "draw_top": False,
-            "custom": False,
-        }
-
-    swapped: list[tuple[int, str, int, int]] = []
-    for name, paper_w, paper_h in papers:
-        if close(paper_w, want_h) and close(paper_h, want_w):
-            swapped.append((abs(paper_w - want_h) + abs(paper_h - want_w), name, paper_w, paper_h))
-    if swapped:
-        _, _name, paper_w, paper_h = min(swapped)
-        return {
-            "paper_w": paper_w,
-            "paper_h": paper_h,
-            "landscape": True,
             "draw_top": False,
             "custom": False,
         }
