@@ -303,6 +303,10 @@
 .hms-table tbody tr.active {
   background: #dbeafe;
 }
+.hms-table tbody tr.sub-service-group {
+  background: #eef2f7;
+  cursor: default;
+}
 .hms-actions {
   display: flex;
   gap: 8px;

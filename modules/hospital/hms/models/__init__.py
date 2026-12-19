@@ -38,6 +38,7 @@ from modules.hospital.hms.models.patient_document import PatientDocument, Patien
 from modules.hospital.hms.models.patient_no_format import PatientNoFormat
 from modules.hospital.hms.models.patient_registration import PatientRegistration
 from modules.hospital.hms.models.patient_service_master import PatientServiceMaster
+from modules.hospital.hms.models.patient_service_sub_master import PatientServiceSubMaster
 from modules.hospital.hms.models.payment_mode import PaymentMode
 from modules.hospital.hms.models.pharmacy import (
     PharmacyCodeMaster,
@@ -116,6 +117,7 @@ __all__ = [
     "PatientNoFormat",
     "PatientRegistration",
     "PatientServiceMaster",
+    "PatientServiceSubMaster",
     "PaymentMode",
     "PharmacyCodeMaster",
     "PharmacyGroupMapping",

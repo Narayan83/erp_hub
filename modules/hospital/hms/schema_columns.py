@@ -410,10 +410,129 @@ END $$;
 """
 
 
+_SUB_SERVICE_SQL = """
+DO $$
+DECLARE
+  sch text;
+  has_services boolean;
+  has_options boolean;
+  has_bill_lines boolean;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital'] LOOP
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'patient_service_masters'
+    ) INTO has_services;
+
+    IF NOT has_services THEN
+      CONTINUE;
+    END IF;
+
+    EXECUTE format($f$
+      CREATE TABLE IF NOT EXISTS %I.patient_service_sub_masters (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        service_id UUID NOT NULL REFERENCES %I.patient_service_masters(id) ON DELETE CASCADE,
+        code VARCHAR(30) NOT NULL,
+        name VARCHAR(200) NOT NULL,
+        rate NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        service_charge NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        close_date DATE,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_service_sub_code UNIQUE (service_id, code),
+        CONSTRAINT uq_service_sub_name UNIQUE (service_id, name)
+      )
+    $f$, sch, sch);
+    EXECUTE format(
+      'CREATE INDEX IF NOT EXISTS ix_patient_service_sub_masters_service_id ON %I.patient_service_sub_masters (service_id)',
+      sch
+    );
+
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'single_service_opd_options'
+    ) INTO has_options;
+
+    IF has_options THEN
+      EXECUTE format($f$
+        CREATE TABLE IF NOT EXISTS %I.single_service_opd_option_sub_services (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          option_id UUID NOT NULL REFERENCES %I.single_service_opd_options(id) ON DELETE CASCADE,
+          sub_service_id UUID NOT NULL REFERENCES %I.patient_service_sub_masters(id),
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CONSTRAINT uq_sso_option_sub_service UNIQUE (option_id, sub_service_id)
+        )
+      $f$, sch, sch, sch);
+      EXECUTE format(
+        'CREATE INDEX IF NOT EXISTS ix_sso_option_sub_services_option_id ON %I.single_service_opd_option_sub_services (option_id)',
+        sch
+      );
+      EXECUTE format(
+        'CREATE INDEX IF NOT EXISTS ix_sso_option_sub_services_sub_service_id ON %I.single_service_opd_option_sub_services (sub_service_id)',
+        sch
+      );
+
+      EXECUTE format(
+        'ALTER TABLE %I.single_service_opd_options ADD COLUMN IF NOT EXISTS show_sub_services BOOLEAN NOT NULL DEFAULT FALSE',
+        sch
+      );
+    END IF;
+
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'single_service_opd_bill_lines'
+    ) INTO has_bill_lines;
+
+    IF has_bill_lines THEN
+      EXECUTE format(
+        'ALTER TABLE %I.single_service_opd_bill_lines ADD COLUMN IF NOT EXISTS sub_service_id UUID',
+        sch
+      );
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.table_constraints
+        WHERE table_schema = sch AND constraint_name = 'fk_sso_bill_lines_sub_service'
+      ) THEN
+        EXECUTE format(
+          'ALTER TABLE %I.single_service_opd_bill_lines ADD CONSTRAINT fk_sso_bill_lines_sub_service FOREIGN KEY (sub_service_id) REFERENCES %I.patient_service_sub_masters(id)',
+          sch, sch
+        );
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
+_PATIENT_ID_AUTO_POPULATE_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'hospital_profile'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.hospital_profile ADD COLUMN IF NOT EXISTS patient_id_auto_populate BOOLEAN NOT NULL DEFAULT TRUE',
+        sch
+      );
+    END IF;
+  END LOOP;
+END $$;
+"""
+
+
 async def ensure_hospital_columns(conn: AsyncConnection) -> None:
     await conn.execute(text(_SQL))
     await conn.execute(text(_GUARDIAN_SQL))
     await conn.execute(text(_PATHOLOGY_WALKIN_SQL))
+    await conn.execute(text(_PATIENT_ID_AUTO_POPULATE_SQL))
     await conn.execute(text(_PATIENT_DOCUMENT_SQL))
     await conn.execute(text(_PHARMACY_PURCHASE_DISCOUNT_SQL))
     await conn.execute(text(_PHARMACY_NEW_COLUMNS_SQL))
+    await conn.execute(text(_SUB_SERVICE_SQL))

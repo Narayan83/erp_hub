@@ -16,10 +16,18 @@ type Option = {
   service_id: string
   service_name: string
   services: Array<{ service_id: string; service_name: string }>
+  sub_services: Array<{
+    sub_service_id: string
+    sub_service_name: string
+    service_id?: string
+    service_code?: string | null
+    rate?: number | string | null
+  }>
   doctor_id: string | null
   doctor_name: string | null
   use_patient_id: boolean
   services_start_unselected?: boolean
+  show_sub_services: boolean
   default_rate: number | string
   bill_prefix: string
   sort_order: number
@@ -40,6 +48,7 @@ export function SingleServiceOpdSetupPage() {
   const [svcFilter, setSvcFilter] = useState('')
   const [usePatientId, setUsePatientId] = useState(false)
   const [servicesStartUnselected, setServicesStartUnselected] = useState(false)
+  const [showSubServices, setShowSubServices] = useState(true)
   const [rate, setRate] = useState('0')
   const [prefix, setPrefix] = useState('')
   const [active, setActive] = useState(true)
@@ -82,6 +91,7 @@ export function SingleServiceOpdSetupPage() {
     setServiceIds([])
     setUsePatientId(false)
     setServicesStartUnselected(false)
+    setShowSubServices(true)
     setRate('0')
     setPrefix('')
     setActive(true)
@@ -100,9 +110,11 @@ export function SingleServiceOpdSetupPage() {
     setSelectedId(o.id)
     setName(o.name)
     setDoctorId(o.doctor_id || '')
-    setServiceIds((o.services?.length ? o.services.map((s) => s.service_id) : [o.service_id]).filter(Boolean))
+    const svcIds = o.services?.length ? o.services.map((s) => s.service_id) : [o.service_id]
+    setServiceIds(svcIds.filter(Boolean))
     setUsePatientId(o.use_patient_id)
     setServicesStartUnselected(Boolean(o.services_start_unselected))
+    setShowSubServices(Boolean(o.show_sub_services))
     setRate(String(o.default_rate ?? 0))
     setPrefix(o.bill_prefix || '')
     setActive(o.is_active)
@@ -174,6 +186,7 @@ export function SingleServiceOpdSetupPage() {
         const body = {
           name: name.trim(),
           service_ids: serviceIds,
+          show_sub_services: showSubServices,
           doctor_id: doctorId,
           use_patient_id: usePatientId,
           services_start_unselected: servicesStartUnselected,
@@ -217,6 +230,25 @@ export function SingleServiceOpdSetupPage() {
 
   const readOnly = mode === 'Delete'
   const selected = rows.find((r) => r.id === selectedId)
+
+  function formatOptionServices(o: Option) {
+    if (!o.show_sub_services) {
+      return (o.services || []).map((s) => s.service_name).join(', ') || o.service_name
+    }
+    const serviceNameById = new Map(
+      (o.services || []).map((s) => [s.service_id, s.service_name]),
+    )
+    const groups = new Map<string, string[]>()
+    for (const sub of o.sub_services || []) {
+      const serviceName = serviceNameById.get(sub.service_id || '') || '—'
+      if (!groups.has(serviceName)) groups.set(serviceName, [])
+      groups.get(serviceName)!.push(sub.sub_service_name)
+    }
+    const parts = [...groups.entries()].map(([serviceName, subs]) =>
+      subs.length ? `${serviceName}: ${subs.join(', ')}` : serviceName,
+    )
+    return parts.join(' · ') || '—'
+  }
 
   return (
     <div className="hms-page">
@@ -348,6 +380,14 @@ export function SingleServiceOpdSetupPage() {
               onChange={(e) => setServicesStartUnselected(e.target.checked)}
             />
           </FieldWrap>
+          <FieldWrap label="Show sub services on bill">
+            <input
+              type="checkbox"
+              disabled={readOnly}
+              checked={showSubServices}
+              onChange={(e) => setShowSubServices(e.target.checked)}
+            />
+          </FieldWrap>
           <FieldWrap label="Active">
             <input
               type="checkbox"
@@ -414,6 +454,11 @@ export function SingleServiceOpdSetupPage() {
               </tbody>
             </table>
           </div>
+
+          <div className="hint" style={{ marginTop: 6 }}>
+            Sub services are taken from the Patient Service Sub Masters of the selected services
+            and appear automatically on the bill screen.
+          </div>
         </div>
 
         <div className="hms-actions">
@@ -466,7 +511,7 @@ export function SingleServiceOpdSetupPage() {
                 </td>
                 <td>{r.menu_code}</td>
                 <td>{r.name}</td>
-                <td>{(r.services || []).map((s) => s.service_name).join(', ') || r.service_name}</td>
+                <td title={formatOptionServices(r)}>{formatOptionServices(r)}</td>
                 <td>{r.doctor_name}</td>
                 <td>{fmtMoney(r.default_rate)}</td>
                 <td>{r.bill_prefix}</td>

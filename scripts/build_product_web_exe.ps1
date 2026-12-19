@@ -110,6 +110,34 @@ function Test-VenvPython([string]$venvPy) {
     }
 }
 
+function Install-ReleaseExe([string]$Built, [string]$Destination) {
+    $target = [System.IO.Path]::GetFileNameWithoutExtension($Destination)
+    Get-Process -Name $target -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
+
+    $expected = (Get-FileHash -LiteralPath $Built -Algorithm SHA256).Hash
+    $lastError = "unknown"
+
+    # Antivirus, search indexer, or a lingering process can hold the destination
+    # for a moment after it is deleted. Retry instead of failing the whole build.
+    for ($attempt = 1; $attempt -le 15; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $Destination) {
+                Remove-Item -LiteralPath $Destination -Force -ErrorAction Stop
+            }
+            Copy-Item -LiteralPath $Built -Destination $Destination -Force
+            $actual = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw "hash mismatch after copy" }
+            Write-Host "  Copied $([System.IO.Path]::GetFileName($Destination))" -ForegroundColor DarkGray
+            return
+        } catch {
+            $lastError = $_.Exception.Message
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Failed to replace $Destination after 15 attempts (last error: $lastError). Close any app/antivirus scan using the file and rerun."
+}
+
 if (-not $SkipWeb) {
     Write-Host "=== 1/3 Build web UI ===" -ForegroundColor Cyan
     $npm = Find-Npm
@@ -174,13 +202,8 @@ if (-not (Test-Path $built)) {
 }
 if (-not (Test-Path $built)) { throw "$ExeName.exe not found after build" }
 
-# Stop any running exe so the release file is not locked for overwrite
-Get-Process -Name "$ExeName" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $ReleaseMainExe = Join-Path $Release "$ExeName.exe"
-if (Test-Path $ReleaseMainExe) {
-    Remove-Item $ReleaseMainExe -Force -ErrorAction SilentlyContinue
-}
-Copy-Item $built $ReleaseMainExe -Force
+Install-ReleaseExe -Built $built -Destination $ReleaseMainExe
 
 if ($Product -eq "hospital") {
     Write-Host "=== 4/4 Build client-side scanner helper ===" -ForegroundColor Cyan
@@ -193,12 +216,7 @@ if ($Product -eq "hospital") {
         throw "HospitalScannerAgent.exe not found after build"
     }
     $ReleaseScannerAgent = Join-Path $Release "HospitalScannerAgent.exe"
-    # Stop any running scanner client so the file is not locked for overwrite
-    Get-Process -Name "HospitalScannerAgent" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    if (Test-Path $ReleaseScannerAgent) {
-        Remove-Item $ReleaseScannerAgent -Force -ErrorAction SilentlyContinue
-    }
-    Copy-Item $ScannerAgent $ReleaseScannerAgent -Force
+Install-ReleaseExe -Built $ScannerAgent -Destination $ReleaseScannerAgent
 }
 
 Write-Host ""

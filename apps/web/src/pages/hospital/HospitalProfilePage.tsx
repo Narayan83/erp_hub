@@ -29,6 +29,7 @@ type Profile = {
   hospital_registration_number?: string | null
   software_id?: string | null
   pathology_patient_id_required?: boolean
+  patient_id_auto_populate?: boolean
 }
 
 type BackupSettings = {
@@ -63,6 +64,7 @@ const EMPTY: Profile = {
   hospital_registration_number: '',
   software_id: '',
   pathology_patient_id_required: true,
+  patient_id_auto_populate: true,
 }
 
 const EMPTY_BACKUP: BackupSettings = {
@@ -219,6 +221,7 @@ export function HospitalProfilePage() {
         hospital_registration_number: form.hospital_registration_number?.trim() || null,
         software_id: form.software_id?.trim() || null,
         pathology_patient_id_required: form.pathology_patient_id_required !== false,
+        patient_id_auto_populate: form.patient_id_auto_populate !== false,
       }
       const saved = await api.put<Profile>('/hospital/hospital-profile', payload)
       setForm({ ...EMPTY, ...saved })
@@ -317,6 +320,22 @@ export function HospitalProfilePage() {
             <div className="hint">
               On by default. Turn this off when the hospital wants to type a patient name on the
               pathology bill without creating a patient ID.
+            </div>
+          </span>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12 }}>
+          <input
+            type="checkbox"
+            checked={form.patient_id_auto_populate !== false}
+            onChange={(e) =>
+              setForm((prev) => ({ ...prev, patient_id_auto_populate: e.target.checked }))
+            }
+          />
+          <span>
+            Patient ID auto-populate
+            <div className="hint">
+              On by default. When checked, patient details auto-fill when patient ID is entered.
+              When unchecked, user must manually enter or paste patient ID and name.
             </div>
           </span>
         </label>

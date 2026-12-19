@@ -1689,3 +1689,32 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
     </div>
   )
 }
+
+export function DirectFinalBillPage() {
+  return <FinalBillPage mode="direct" />
+}
+
+export function FinalBillModifyPage() {
+  return <FinalBillPage mode="modify" />
+}
+
+export function LodgeAnalyticsPage() {
+  const [stats, setStats] = useState<Record<string, number> | null>(null)
+  useEffect(() => {
+    void api.get<Record<string, number>>('/lodge/analytics').then(setStats)
+  }, [])
+  if (!stats) return <div className="page">Loading…</div>
+  return (
+    <div className="page">
+      <h1>Lodge Analytics</h1>
+      <div className="kpi-grid">
+        {Object.entries(stats).map(([k, v]) => (
+          <div key={k} className="kpi-card">
+            <div className="kpi-label">{k.replace(/_/g, ' ')}</div>
+            <div className="kpi-value">{typeof v === 'number' && k.includes('collection') ? `₹ ${v}` : v}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

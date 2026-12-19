@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import './lodge/lodge.css'
 import { DashboardPage } from './pages/DashboardPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { PartyMasterPage } from './pages/core/PartyMasterPage'
@@ -60,6 +61,7 @@ import { AssignServicesPackagePage } from './pages/hospital/masters/AssignServic
 import { ServiceGroupPage } from './pages/hospital/masters/ServiceGroupPage'
 import { AssignServicesGroupPage } from './pages/hospital/masters/AssignServicesGroupPage'
 import { SingleServiceOpdSetupPage } from './pages/hospital/masters/SingleServiceOpdSetupPage'
+import { PatientServiceSubMasterPage } from './pages/hospital/masters/PatientServiceSubMasterPage'
 import { ShortBillMasterPage } from './pages/hospital/masters/ShortBillMasterPage'
 import { LetterMasterPage } from './pages/hospital/masters/LetterMasterPage'
 import { SchemeMasterPage } from './pages/hospital/masters/SchemeMasterPage'
@@ -89,6 +91,7 @@ import { AssignMedicineGroupPage } from './pages/hospital/pharmacy/AssignMedicin
 import { renderKramcopMenuPage } from './kramcop/menuPages'
 import { renderContractFarmingMenuPage } from './contract_farming/menuPages'
 import { renderGenerpMenuPage } from './pages/generp/menuPages'
+import { renderLodgeMenuPage } from './lodge/menuPages'
 
 const PAGES: Record<string, () => ReactNode> = {
   dashboard: () => <DashboardPage />,
@@ -118,6 +121,7 @@ const PAGES: Record<string, () => ReactNode> = {
   doctor_master: () => <DoctorMasterPage />,
   department_master: () => <DepartmentMasterPage />,
   patient_service_creation: () => <PatientServiceMasterPage />,
+  patient_service_sub_masters: () => <PatientServiceSubMasterPage />,
   menu_creation: () => <MenuManagementPage />,
   ward_master: () => <CodeNameMasterPage title="Ward Master" listPath="/hospital/wards" />,
   hospital_sections: () => (
@@ -382,6 +386,10 @@ export function renderMenuPage(code: string, product = '') {
   }
   if (product === 'contract_farming') {
     const page = renderContractFarmingMenuPage(code)
+    if (page) return page
+  }
+  if (product === 'lodge') {
+    const page = renderLodgeMenuPage(code)
     if (page) return page
   }
   if (code === 'payment_mode_creation' && product !== 'hospital') {

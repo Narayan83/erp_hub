@@ -6,8 +6,10 @@ from sqlalchemy.orm import selectinload
 
 from modules.hospital.hms.models.single_service_opd import (
     SingleServiceOpdBill,
+    SingleServiceOpdBillLine,
     SingleServiceOpdOption,
     SingleServiceOpdOptionService,
+    SingleServiceOpdOptionSubService,
 )
 
 
@@ -16,7 +18,9 @@ def _bill_load_options():
         selectinload(SingleServiceOpdBill.option),
         selectinload(SingleServiceOpdBill.patient),
         selectinload(SingleServiceOpdBill.doctor),
-        selectinload(SingleServiceOpdBill.lines),
+        selectinload(SingleServiceOpdBill.lines).selectinload(
+            SingleServiceOpdBillLine.sub_service
+        ),
     )
 from modules.hospital.hms.repositories.base import BaseRepository
 
@@ -27,6 +31,9 @@ def _option_load_options():
         selectinload(SingleServiceOpdOption.doctor),
         selectinload(SingleServiceOpdOption.services).selectinload(
             SingleServiceOpdOptionService.service
+        ),
+        selectinload(SingleServiceOpdOption.sub_services).selectinload(
+            SingleServiceOpdOptionSubService.sub_service
         ),
     )
 

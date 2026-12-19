@@ -13,10 +13,22 @@ class SingleServiceOpdOptionServiceRead(BaseModel):
     sort_order: int = 0
 
 
+class SingleServiceOpdOptionSubServiceRead(BaseModel):
+    sub_service_id: str
+    service_id: str
+    sub_service_code: str | None = None
+    sub_service_name: str
+    rate: Decimal | None = None
+    service_charge: Decimal | None = None
+    sort_order: int = 0
+
+
 class SingleServiceOpdOptionCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=150)
     service_id: str | None = None
     service_ids: list[str] | None = None
+    sub_service_ids: list[str] | None = None
+    show_sub_services: bool = False
     doctor_id: str
     use_patient_id: bool = False
     services_start_unselected: bool = False
@@ -47,6 +59,12 @@ class SingleServiceOpdOptionCreate(BaseModel):
             raise ValueError("At least one service is required")
         self.service_ids = ids
         self.service_id = ids[0]
+        sub_ids: list[str] = []
+        for raw in self.sub_service_ids or []:
+            sid = str(raw or "").strip()
+            if sid and sid not in sub_ids:
+                sub_ids.append(sid)
+        self.sub_service_ids = sub_ids
         return self
 
 
@@ -54,6 +72,8 @@ class SingleServiceOpdOptionUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=150)
     service_id: str | None = None
     service_ids: list[str] | None = None
+    sub_service_ids: list[str] | None = None
+    show_sub_services: bool | None = None
     doctor_id: str | None = None
     use_patient_id: bool | None = None
     services_start_unselected: bool | None = None
@@ -71,7 +91,7 @@ class SingleServiceOpdOptionUpdate(BaseModel):
 
     @model_validator(mode="after")
     def normalize_services(self) -> "SingleServiceOpdOptionUpdate":
-        if self.service_ids is None and self.service_id is None:
+        if self.service_ids is None and self.service_id is None and self.sub_service_ids is None:
             return self
         ids: list[str] = []
         for raw in self.service_ids or []:
@@ -86,6 +106,12 @@ class SingleServiceOpdOptionUpdate(BaseModel):
             raise ValueError("At least one service is required")
         self.service_ids = ids
         self.service_id = ids[0]
+        sub_ids: list[str] = []
+        for raw in self.sub_service_ids or []:
+            sid = str(raw or "").strip()
+            if sid and sid not in sub_ids:
+                sub_ids.append(sid)
+        self.sub_service_ids = sub_ids
         return self
 
 
@@ -104,10 +130,12 @@ class SingleServiceOpdOptionRead(BaseModel):
     service_id: str
     service_name: str
     services: list[SingleServiceOpdOptionServiceRead] = Field(default_factory=list)
+    sub_services: list[SingleServiceOpdOptionSubServiceRead] = Field(default_factory=list)
     doctor_id: str | None = None
     doctor_name: str | None = None
     use_patient_id: bool
     services_start_unselected: bool = False
+    show_sub_services: bool = False
     default_rate: Decimal
     bill_prefix: str
     sort_order: int
@@ -139,10 +167,13 @@ class SingleServiceOpdBillServiceRead(BaseModel):
     service_name: str
     rate: Decimal
     sort_order: int = 0
+    sub_service_id: str | None = None
+    sub_service_name: str | None = None
 
 
 class SingleServiceOpdBillLineWrite(BaseModel):
     service_id: str
+    sub_service_id: str | None = None
     rate: Decimal = Field(..., ge=0, decimal_places=2)
 
 

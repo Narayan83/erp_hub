@@ -76,6 +76,9 @@ from modules.lodge.services.company_print import (
 )
 
 from modules.lodge.services.cashbook_posting import CashbookPostingService
+from modules.lodge.services.financial_reports import FinancialReportsService, _json_safe
+from modules.lodge.services.accounting_voucher import AccountingVoucherService
+from modules.lodge.services.cashbook_posting import next_accounting_voucher_no
 
 __all__ = [
     # lodge service
@@ -147,4 +150,10 @@ __all__ = [
     "get_company",
     # cashbook_posting
     "CashbookPostingService",
+    "next_accounting_voucher_no",
+    # financial_reports
+    "FinancialReportsService",
+    "_json_safe",
+    # accounting_voucher
+    "AccountingVoucherService",
 ]

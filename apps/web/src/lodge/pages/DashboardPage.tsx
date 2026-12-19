@@ -143,7 +143,7 @@ export function DashboardPage() {
             <span className="legend-item vacant">Available</span>
             <span className="legend-item dirty">Cleaning / Maint.</span>
           </div>
-          <Link className="btn btn-primary btn-sm" to="/lodge/check-in">
+          <Link className="btn btn-primary btn-sm" to="/room_check_in">
             Check-In
           </Link>
           <button type="button" className="btn btn-sm" onClick={() => void load()}>
@@ -305,7 +305,7 @@ export function DashboardPage() {
                     <>
                       <Link
                         className="btn btn-sm btn-primary"
-                        to={`/lodge/check-in?room=${encodeURIComponent(selected.id)}`}
+                        to={`/room_check_in?room=${encodeURIComponent(selected.id)}`}
                       >
                         Check-In
                       </Link>
@@ -338,7 +338,7 @@ export function DashboardPage() {
                     </button>
                   )}
                   {selected.status === 'occupied' && selected.stay_id && (
-                    <Link className="btn btn-sm" to="/lodge/final-bill">
+                    <Link className="btn btn-sm" to="/final_bill">
                       Final Bill
                     </Link>
                   )}

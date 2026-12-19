@@ -26,6 +26,7 @@ class HospitalProfileBase(BaseModel):
     hospital_registration_number: str | None = Field(None, max_length=50)
     software_id: str | None = Field(None, max_length=50)
     pathology_patient_id_required: bool = True
+    patient_id_auto_populate: bool = True
 
 
 class HospitalProfileUpdate(HospitalProfileBase):

@@ -1,0 +1,1199 @@
+/* ============================================================
+   Lodge module styles (hotel / property management)
+   Design tokens mirror apps/web/src/styles.css and generp.css
+   ============================================================ */
+
+:root {
+  --lodge-accent: var(--erp-accent, #2563eb);
+  --lodge-accent-hover: var(--erp-accent-hover, #1d4ed8);
+  --lodge-accent-soft: var(--erp-accent-soft, rgba(37, 99, 235, 0.12));
+  --lodge-panel: var(--erp-panel, #ffffff);
+  --lodge-line: var(--erp-line, rgba(30, 58, 110, 0.12));
+  --lodge-ink: var(--erp-ink, #14213d);
+  --lodge-muted: var(--erp-muted, #7a89a6);
+  --lodge-danger: var(--erp-danger, #b91c1c);
+  --lodge-bg: var(--erp-bg, #eef3fb);
+  --lodge-radius: var(--erp-radius, 4px);
+}
+
+/* ---- Page shell ---- */
+.page {
+  min-height: 100%;
+  padding: 0;
+}
+
+.page h1 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--lodge-ink);
+}
+
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.page-header.compact {
+  margin-bottom: 6px;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+}
+
+.page-header p {
+  margin: 2px 0 0;
+  color: var(--lodge-muted);
+  font-size: 12px;
+}
+
+.error-banner {
+  background: #fef2f2;
+  color: var(--lodge-danger);
+  border: 1px solid #fecaca;
+  border-radius: var(--lodge-radius);
+  padding: 8px 10px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.success-banner {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--lodge-radius);
+  padding: 8px 10px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+/* ---- Panel / form ---- */
+.panel {
+  background: var(--lodge-panel);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.panel.mt-3 {
+  margin-top: 1rem !important;
+}
+
+.panel.mt-2 {
+  margin-top: 0.5rem !important;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.form-grid-2 > .span-2,
+.form-stack > .span-2 {
+  grid-column: 1 / -1;
+}
+
+.span-2 {
+  grid-column: 1 / -1;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+  margin: 0;
+}
+
+label .req {
+  color: var(--lodge-danger);
+}
+
+/* ---- Table ---- */
+.table-wrap {
+  overflow: auto;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: var(--lodge-panel);
+  margin-bottom: 12px;
+}
+
+.table-wrap.mt-3 {
+  margin-top: 1rem !important;
+}
+
+.table-wrap.mt-2 {
+  margin-top: 0.5rem !important;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--lodge-line);
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  background: #f1f5f9;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.table tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.table tr:hover {
+  background: #f1f5f9;
+}
+
+.table-sm th,
+.table-sm td {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+/* ---- Status pill ---- */
+.status-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.status-pill.status-occupied {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.status-pill.status-vacant {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.status-pill.status-cleaning,
+.status-pill.status-dirty {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.status-pill.status-maintenance {
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+/* ---- Generic utilities reused by lodge ---- */
+.text-muted {
+  color: var(--lodge-muted) !important;
+}
+
+.mb-0 {
+  margin-bottom: 0 !important;
+}
+
+.mt-3 {
+  margin-top: 1rem !important;
+}
+
+.mt-2 {
+  margin-top: 0.5rem !important;
+}
+
+.d-flex {
+  display: flex !important;
+}
+
+.align-items-center {
+  align-items: center !important;
+}
+
+.gap-2 {
+  gap: 8px !important;
+}
+
+.d-block {
+  display: block !important;
+}
+
+.small {
+  font-size: 11px !important;
+}
+
+/* ---- Buttons (extend generp .btn) ---- */
+.btn {
+  min-height: 30px;
+}
+
+.btn-sm {
+  --bs-btn-padding-x: 8px;
+  --bs-btn-padding-y: 4px;
+  --bs-btn-font-size: 11px;
+  padding: 4px 8px;
+  font-size: 11px;
+  min-height: 26px;
+}
+
+.btn-danger {
+  background: var(--lodge-danger);
+  border-color: var(--lodge-danger);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
+}
+
+/* ---- Check-in / booking layout ---- */
+.checkin-layout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.checkin-layout > .panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.guest-side {
+  width: min(340px, 100%);
+  flex: 0 0 auto;
+}
+
+.checkin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ci-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ci-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ci-field.ci-span-full {
+  grid-column: 1 / -1;
+}
+
+.ci-field.ci-mobile {
+  grid-column: 1 / -1;
+}
+
+.ci-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ci-hint {
+  color: var(--lodge-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.ci-rooms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 6px;
+}
+
+.ci-rooms-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+}
+
+.ci-room-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.ci-room-pick {
+  position: relative;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 95px;
+}
+
+.ci-room-pick.on {
+  border-color: var(--lodge-accent);
+  background: var(--lodge-accent-soft);
+}
+
+.ci-room-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ci-room-btn strong {
+  font-size: 13px;
+  color: var(--lodge-ink);
+}
+
+.ci-room-btn span {
+  font-size: 11px;
+  color: var(--lodge-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ci-room-btn em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--lodge-muted);
+  margin-top: 4px;
+}
+
+.ci-room-opts {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lodge-line);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ci-ac-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.ci-tariff {
+  width: 70px;
+  min-width: 70px;
+}
+
+.ci-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.req {
+  color: var(--lodge-danger);
+}
+
+.address-area {
+  min-height: 70px;
+  resize: vertical;
+}
+
+/* ---- Documents (check-in side panel) ---- */
+.doc-preview {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: 8px 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-preview.doc-locked {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.doc-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.doc-thumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 4px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.doc-thumb-btn img.doc-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.doc-thumb-btn:hover {
+  border-color: var(--lodge-accent);
+}
+
+.doc-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.scanner-id-actions {
+  margin-top: 4px;
+}
+
+.doc-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.doc-lightbox-inner {
+  width: min(720px, 95vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 8px;
+  border: 1px solid var(--lodge-line);
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.35);
+}
+
+.doc-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--lodge-line);
+}
+
+.doc-lightbox-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* ---- Empty state ---- */
+.empty-hint {
+  color: var(--lodge-muted);
+  font-size: 12px;
+  padding: 8px 0;
+}
+
+/* ============================================================
+   Lodge Dashboard - room board
+   ============================================================ */
+.lodge-dashboard {
+}
+
+.dash-topbar {
+  background: var(--lodge-panel);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dash-topbar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--lodge-ink);
+}
+
+.dash-topbar p {
+  margin: 2px 0 0;
+  color: var(--lodge-muted);
+  font-size: 12px;
+}
+
+.dash-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.legend {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-right: 10px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--lodge-line);
+  color: var(--lodge-muted);
+}
+
+.legend-item.occupied {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.legend-item.vacant {
+  background: #f8fafc;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.legend-item.dirty {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.dash-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.dash-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 150px;
+  padding: 10px 14px;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  color: var(--lodge-ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dash-shortcut:hover {
+  border-color: var(--lodge-accent);
+  background: var(--lodge-accent-soft);
+}
+
+.dash-shortcut.manage {
+  min-width: auto;
+  padding: 10px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.dash-board-layout {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.dash-board-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.dash-side-panel {
+  width: min(300px, 100%);
+  flex: 0 0 auto;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.filter-bar.compact {
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.filter-chip {
+  border: 1px solid var(--lodge-line);
+  background: #fff;
+  border-radius: var(--lodge-radius);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lodge-ink);
+  cursor: pointer;
+}
+
+.filter-chip.active {
+  background: var(--lodge-accent);
+  border-color: var(--lodge-accent);
+  color: #fff;
+}
+
+.filter-chip .badge {
+  margin-left: 6px;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: var(--lodge-ink);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.room-board-by-type {
+  margin-top: 6px;
+}
+
+.room-type-section {
+  margin-bottom: 10px;
+}
+
+.room-type-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  margin: 0 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--lodge-line);
+}
+
+.room-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.room-block-wrap {
+  position: relative;
+}
+
+.room-block {
+  width: 100%;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 8px 6px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 110px;
+  position: relative;
+}
+
+.room-block:hover {
+  border-color: var(--lodge-accent);
+  background: var(--lodge-accent-soft);
+}
+
+.room-block.selected {
+  border-color: var(--lodge-accent);
+  background: var(--lodge-accent-soft);
+  box-shadow: 0 0 0 2px var(--lodge-accent-soft);
+}
+
+.room-block.status-occupied {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.room-block.status-vacant {
+  border-color: #cbd5e1;
+}
+
+.room-block.status-cleaning,
+.room-block.status-dirty {
+  border-color: #fcd34d;
+}
+
+.room-block.status-maintenance {
+  border-color: #cbd5e1;
+}
+
+.room-block-no {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--lodge-ink);
+  line-height: 1;
+}
+
+.room-block-type {
+  font-size: 10px;
+  color: var(--lodge-muted);
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-block-guest,
+.room-block-status {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.room-hover-tip {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  z-index: 50;
+  width: min(260px, 90vw);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 8px 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  margin-left: 8px;
+  display: none;
+  font-size: 12px;
+}
+
+.room-block-wrap:hover .room-hover-tip {
+  display: block;
+}
+
+.tip-title {
+  font-weight: 700;
+  color: var(--lodge-ink);
+  margin-bottom: 2px;
+}
+
+.tip-sep {
+  height: 1px;
+  background: var(--lodge-line);
+  margin: 6px 0;
+}
+
+.tip-action {
+  font-size: 11px;
+  color: var(--lodge-accent);
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.side-detail h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+}
+
+.side-dl {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 4px 10px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.side-dl dt {
+  color: var(--lodge-muted);
+  font-weight: 600;
+  margin: 0;
+}
+
+.side-dl dd {
+  margin: 0;
+  color: var(--lodge-ink);
+}
+
+.side-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.side-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  border-top: 1px solid var(--lodge-line);
+  padding-top: 10px;
+}
+
+.side-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.side-stat:last-child {
+  border-bottom: 0;
+}
+
+.side-stat span {
+  color: var(--lodge-muted);
+  font-weight: 600;
+}
+
+.side-stat strong {
+  color: var(--lodge-ink);
+  font-weight: 700;
+}
+
+.side-stat.occupied strong {
+  color: #166534;
+}
+
+.side-stat.vacant strong {
+  color: #475569;
+}
+
+.side-stat.dirty strong {
+  color: #92400e;
+}
+
+.side-stat.money strong {
+  color: var(--lodge-accent);
+}
+
+/* ---- KPI cards ---- */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kpi-card {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lodge-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.kpi-value {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--lodge-ink);
+}
+
+/* ============================================================
+   Final bill / billing panels
+   ============================================================ */
+.fb-panel {
+  background: var(--lodge-panel);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.fb-search {
+  margin-bottom: 8px;
+}
+
+.fb-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.fb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fb-field.fb-grow {
+  flex: 1;
+}
+
+.fb-field label span,
+.fb-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+}
+
+.fb-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.fb-stay-id {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  margin-bottom: 8px;
+}
+
+.fb-guest-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.fb-bottom {
+  margin-top: 8px;
+}
+
+.fb-addons {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.fb-addon {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 8px 10px;
+  min-width: 200px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fb-addon h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+}
+
+.tally-bill-panel {
+  background: var(--lodge-panel);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: 12px 14px;
+}
+
+.tally-grid {
+  font-size: 11px;
+}
+
+.fb-grid-wrap {
+  margin-bottom: 10px;
+}
+
+.fb-totals {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #f8fafc;
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+
+.fb-total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 3px 0;
+}
+
+.fb-total-row span {
+  color: var(--lodge-muted);
+}
+
+.fb-total-row strong {
+  color: var(--lodge-ink);
+  font-weight: 700;
+}
+
+.fb-total-row.gst-row {
+  font-size: 11px;
+}
+
+.fb-total-row.gst-row span,
+.fb-total-row.gst-row strong {
+  color: var(--lodge-muted);
+}
+
+.fb-total-row.total-gst {
+  border-top: 1px solid var(--lodge-line);
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.fb-total-row.subtotal {
+  font-weight: 700;
+  border-top: 1px solid var(--lodge-line);
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.fb-total-row.advance strong {
+  color: #92400e;
+}
+
+.fb-total-row.balance {
+  border-top: 2px solid var(--lodge-accent);
+  margin-top: 6px;
+  padding-top: 6px;
+  font-size: 13px;
+}
+
+.fb-total-row.balance strong {
+  color: var(--lodge-accent);
+}
+
+.fb-search-hits {
+  margin-top: 6px;
+}
+
+.ci-hint.mb-2 {
+  margin-bottom: 0.5rem !important;
+}
+
+.fb-address {
+  min-height: 44px;
+}
+
+/* ============================================================
+   Lodge masters pages
+   ============================================================ */
+.table-wrap .table {
+  margin: 0;
+}
+
+/* ============================================================
+   Responsiveness
+   ============================================================ */
+@media (max-width: 768px) {
+  .checkin-layout {
+    flex-direction: column;
+  }
+
+  .guest-side {
+    width: 100%;
+  }
+
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-board-layout {
+    flex-direction: column;
+  }
+
+  .dash-side-panel {
+    width: 100%;
+  }
+
+  .ci-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ci-room-board {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+
+  .fb-addons {
+    flex-direction: column;
+  }
+
+  .fb-addon {
+    min-width: 100%;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .dash-topbar-actions {
+    margin-top: 8px;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

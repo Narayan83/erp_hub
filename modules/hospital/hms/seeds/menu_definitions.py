@@ -25,6 +25,7 @@ MENU_DEFINITIONS = [
     ("scheme_master", "Scheme Master", "masters", 6, 18, 'CMASTER', 'SC'),
     ("ward_master", "Ward Master", "masters", 7, 19, 'CMASTER', 'WD'),
     ("patient_service_creation", "Patient Service Creation", "masters", 9, 21, 'OSRMSTR', None),
+    ("patient_service_sub_masters", "Patient Service Sub Masters", "masters", 10, None, None, None),
     ("user_type_creation", "User Type Creation", "user_management", 2, 22, 'CMASTER', 'UT'),
     ("menu_creation", "Menu Creation", "masters", 21, 51, 'MENUCRT', None),
     ("bill_types_creation", "Bill Types Creation", "masters", 33, 76, 'CMASTER', 'BT'),

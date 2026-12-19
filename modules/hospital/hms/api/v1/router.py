@@ -41,6 +41,7 @@ from modules.hospital.hms.api.v1.endpoints import (
     pharmacy,
     patient_no_formats,
     patient_service_masters,
+    patient_service_sub_masters,
     patient_documents,
     patients,
     patient_registrations,
@@ -79,6 +80,11 @@ api_router.include_router(
 )
 api_router.include_router(doctors.router, prefix="/doctors", tags=["doctors"])
 api_router.include_router(doctor_desk.router, prefix="/doctor-desk", tags=["doctor-desk"])
+api_router.include_router(
+    patient_service_sub_masters.router,
+    prefix="/patient-services/sub-services",
+    tags=["patient-service-sub-services"],
+)
 api_router.include_router(
     patient_service_masters.router,
     prefix="/patient-services",

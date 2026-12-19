@@ -396,7 +396,7 @@ export function RoomBookingPage() {
                   <td>{b.rooms.map((r) => r.room_number).join(', ')}</td>
                   <td>₹ {b.advance_total}</td>
                   <td>
-                    <Link className="btn btn-sm" to={`/lodge/check-in?booking=${encodeURIComponent(b.id)}`}>
+                    <Link className="btn btn-sm" to={`/room_check_in?booking=${encodeURIComponent(b.id)}`}>
                       Check in
                     </Link>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => void cancelBooking(b.id)}>

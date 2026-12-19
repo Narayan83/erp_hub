@@ -16,6 +16,7 @@ def test_hospital_menus_include_district_taluk_and_registration():
     assert "district_master" in codes
     assert "taluk_master" in codes
     assert "patient_registration" in codes
+    assert "patient_service_sub_masters" in codes
 
 
 def test_guardian_fields_follow_age_unit():

@@ -95,6 +95,14 @@ export function RegistrationPage() {
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
+  const [autoPopulate, setAutoPopulate] = useState(true)
+
+  useEffect(() => {
+    void api
+      .get<{ patient_id_auto_populate?: boolean }>('/hospital/hospital-profile')
+      .then((profile) => setAutoPopulate(profile.patient_id_auto_populate !== false))
+      .catch(() => setAutoPopulate(true))
+  }, [])
 
   useEffect(() => {
     void listAll<Doctor>('/hospital/doctors')
@@ -146,21 +154,23 @@ export function RegistrationPage() {
     setHits([])
     setHint(null)
     setError(null)
-    setForm({
-      title: hit.title || 'Mr',
-      first_name: hit.first_name || '',
-      middle_name: hit.middle_name || '',
-      last_name: hit.last_name || '',
-      age_value: age.value,
-      age_unit: age.unit,
-      gender: hit.gender || 'M',
-      village: villageOf(hit),
-      mobile: hit.mobile || hit.phone || '',
-      accompanied_by: hit.accompanied_by || '',
-      accompanied_aadhar: hit.accompanied_aadhar || '',
-      accompanied_contact: hit.accompanied_contact || '',
-      accompanied_relation: hit.accompanied_relation || '',
-    })
+    if (autoPopulate) {
+      setForm({
+        title: hit.title || 'Mr',
+        first_name: hit.first_name || '',
+        middle_name: hit.middle_name || '',
+        last_name: hit.last_name || '',
+        age_value: age.value,
+        age_unit: age.unit,
+        gender: hit.gender || 'M',
+        village: villageOf(hit),
+        mobile: hit.mobile || hit.phone || '',
+        accompanied_by: hit.accompanied_by || '',
+        accompanied_aadhar: hit.accompanied_aadhar || '',
+        accompanied_contact: hit.accompanied_contact || '',
+        accompanied_relation: hit.accompanied_relation || '',
+      })
+    }
   }
 
   function focusAfterLookup(kind: LookupKind) {

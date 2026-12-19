@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../../api/client'
 import '../billing/hms-master.css'
 import { openHospitalReport } from '../billing/report'
@@ -8,12 +8,16 @@ import { readRememberedPatient } from '../shared/rememberedPatient'
 import { errMsg, fmtMoney, todayIso, unwrapList } from '../shared/hmsShared'
 
 type Props = { menuCode: string; title?: string }
-type OptionService = {
+type BillItem = {
   service_id: string
   service_code?: string | null
   service_name: string
   rate?: number | string | null
   service_charge?: number | string | null
+  // For sub-services from API (which returns sub_service_name, not service_name)
+  sub_service_id?: string | null
+  sub_service_code?: string | null
+  sub_service_name?: string | null
 }
 type Option = {
   id: string
@@ -25,7 +29,9 @@ type Option = {
   services_start_unselected?: boolean
   default_rate: number | string
   bill_prefix: string
-  services: OptionService[]
+  show_sub_services: boolean
+  services: BillItem[]
+  sub_services: BillItem[]
 }
 type PayMode = { id: string; code: string; name: string; is_cash?: boolean }
 type PayCell = { amount: string; document_no: string }
@@ -40,7 +46,13 @@ type Bill = {
   doctor_id: string | null
   doctor_name?: string | null
   service_name: string
-  services: Array<{ service_id: string; service_name: string; rate: number | string }>
+  services: Array<{
+    service_id: string
+    service_name: string
+    rate: number | string
+    sub_service_id?: string | null
+    sub_service_name?: string | null
+  }>
   rate: number | string
   payment_mode_id: string | null
   payment_mode_name: string
@@ -48,6 +60,46 @@ type Bill = {
 type Report = {
   rows: Array<{ serial_no: number; bill_id: string; bill_no: string; bill_date: string; patient_name: string; amount: number | string }>
   grand_total: number | string
+}
+
+type ListedItem = BillItem & { kind: 'service' | 'subservice' }
+
+function itemKey(s: ListedItem): string {
+  return s.kind === 'subservice' ? (s.sub_service_id || s.service_id) : s.service_id
+}
+
+function itemsForOption(o: Option | null): ListedItem[] {
+  if (!o) return []
+  const serviceMap = new Map((o.services || []).map((s) => [s.service_id, s]))
+  if (o.show_sub_services && o.sub_services?.length) {
+    const listed: ListedItem[] = []
+    for (const s of o.services || []) {
+      listed.push({ ...s, kind: 'service' })
+    }
+    for (const s of o.sub_services || []) {
+      const parent = serviceMap.get(s.service_id)
+      listed.push({
+        ...s,
+        kind: 'subservice',
+        service_name: (s as any).sub_service_name || parent?.service_name || '',
+        service_code: (s as any).sub_service_code ?? parent?.service_code ?? '',
+        sub_service_id: s.sub_service_id ?? null,
+        sub_service_name: (s as any).sub_service_name ?? null,
+        sub_service_code: (s as any).sub_service_code ?? null,
+      })
+    }
+    return listed
+  }
+  return (o.services || []).map((s) => ({
+    ...s,
+    kind: 'service',
+    sub_service_id: s.sub_service_id ?? null,
+    sub_service_name: s.sub_service_name ?? null,
+  }))
+}
+
+function isSubModeOption(o: Option | null) {
+  return Boolean(o?.show_sub_services && o.sub_services?.length)
 }
 
 /** Single Service OPD bill — option resolved by sidebar menu code (sso_*). */
@@ -101,13 +153,20 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
     const r: Record<string, string> = {}
     let amount = 0
     const startUnselected = Boolean(o?.services_start_unselected)
-    for (const s of o?.services || []) {
+    const subMode = isSubModeOption(o)
+    const items = itemsForOption(o)
+    for (const s of items) {
+      const key = itemKey(s)
       const rate = Number(s.rate ?? o?.default_rate ?? 0) || 0
-      r[s.service_id] = String(s.rate ?? o?.default_rate ?? 0)
+      r[key] = String(s.rate ?? o?.default_rate ?? 0)
       if (!startUnselected) amount += rate
     }
     setRates(r)
-    setPicked(startUnselected ? new Set() : new Set((o?.services || []).map((s) => s.service_id)))
+    setPicked(
+      startUnselected
+        ? new Set()
+        : new Set(items.map((s) => itemKey(s)))
+    )
     setServiceQuery('')
     setPay(fillCash(pm, amount))
   }, [fillCash])
@@ -164,13 +223,14 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
     void loadReport()
   }, [loadReport])
 
-  const total = useMemo(
-    () =>
-      (option?.services || [])
-        .filter((s) => picked.has(s.service_id))
-        .reduce((sum, s) => sum + (Number(rates[s.service_id]) || 0), 0),
-    [option, picked, rates],
-  )
+  const subMode = useMemo(() => isSubModeOption(option), [option])
+  const items = useMemo(() => itemsForOption(option), [option])
+
+  const total = useMemo(() => {
+    return items
+      .filter((s) => picked.has(itemKey(s)))
+      .reduce((sum, s) => sum + (Number(rates[itemKey(s)]) || 0), 0)
+  }, [items, picked, rates])
 
   const paid = useMemo(
     () => Object.values(pay).reduce((sum, cell) => sum + (Number(cell.amount) || 0), 0),
@@ -210,25 +270,46 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
   }
 
   function applyServiceChange(nextPicked: Set<string>, nextRates: Record<string, string>) {
-    const amount = (option?.services || [])
-      .filter((s) => nextPicked.has(s.service_id))
-      .reduce((sum, s) => sum + (Number(nextRates[s.service_id]) || 0), 0)
+    const amount = items
+      .filter((s) => nextPicked.has(itemKey(s)))
+      .reduce((sum, s) => sum + (Number(nextRates[itemKey(s)]) || 0), 0)
     setPay((prev) => fillCash(modes, amount, prev))
   }
 
-  function billServiceMatches(s: OptionService, q: string) {
-    return s.service_name.toLowerCase().includes(q) || (s.service_code || '').toLowerCase().includes(q)
+  function serviceRowMatches(s: BillItem, q: string) {
+    const name = (s.sub_service_name || s.service_name || '').toLowerCase()
+    const code = (s.sub_service_code || s.service_code || s.service_id || '').toLowerCase()
+    return name.includes(q) || code.includes(q)
   }
 
-  const visibleBillServices = useMemo(() => {
-    const list = option?.services || []
+  const visibleBillItems = useMemo(() => {
     const q = serviceQuery.trim().toLowerCase()
-    if (!q) return list
-    return list.filter((s) => billServiceMatches(s, q))
-  }, [option, serviceQuery])
+    if (!q) return items
+    return items.filter((s) => serviceRowMatches(s, q))
+  }, [items, serviceQuery])
+
+  const visibleGroups = useMemo(() => {
+    if (!subMode) return []
+    const groups = new Map<string, ListedItem[]>()
+    for (const item of visibleBillItems) {
+      const list = groups.get(item.service_id)
+      if (list) list.push(item)
+      else groups.set(item.service_id, [item])
+    }
+    return [...groups.entries()].map(([serviceId, groupItems]) => {
+      const serviceItem = groupItems.find((i) => i.kind === 'service')
+      return {
+        serviceId,
+        serviceName: serviceItem?.service_name ?? groupItems[0].service_name,
+        serviceCode: serviceItem?.service_code ?? groupItems[0].service_code,
+        items: groupItems,
+      }
+    })
+  }, [subMode, visibleBillItems])
 
   const allVisibleChecked =
-    visibleBillServices.length > 0 && visibleBillServices.every((s) => picked.has(s.service_id))
+    visibleBillItems.length > 0 &&
+    visibleBillItems.every((s) => picked.has(itemKey(s)))
 
   function setPickedServices(next: Set<string>) {
     setPicked(next)
@@ -237,18 +318,27 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
 
   function toggleVisibleServices(on: boolean) {
     const next = new Set(picked)
-    for (const s of visibleBillServices) {
-      if (on) next.add(s.service_id)
-      else next.delete(s.service_id)
+    for (const s of visibleBillItems) {
+      if (on) next.add(itemKey(s))
+      else next.delete(itemKey(s))
+    }
+    setPickedServices(next)
+  }
+
+  function toggleGroup(group: (typeof visibleGroups)[number], on: boolean) {
+    const next = new Set(picked)
+    for (const s of group.items) {
+      if (on) next.add(itemKey(s))
+      else next.delete(itemKey(s))
     }
     setPickedServices(next)
   }
 
   function selectMatchingBillServices(q: string) {
-    const found = (option?.services || []).filter((s) => billServiceMatches(s, q))
+    const found = items.filter((s) => serviceRowMatches(s, q))
     if (!found.length) return
     const next = new Set(picked)
-    for (const s of found) next.add(s.service_id)
+    for (const s of found) next.add(itemKey(s))
     setPickedServices(next)
   }
 
@@ -256,10 +346,12 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
     setServiceQuery(value)
     const q = value.trim().toLowerCase()
     if (!q) return
-    const found = (option?.services || []).filter((s) => billServiceMatches(s, q))
-    if (found.length !== 1 || picked.has(found[0].service_id)) return
+    const found = items.filter((s) => serviceRowMatches(s, q))
+    if (found.length !== 1) return
+    const key = itemKey(found[0])
+    if (picked.has(key)) return
     const next = new Set(picked)
-    next.add(found[0].service_id)
+    next.add(key)
     setPickedServices(next)
   }
 
@@ -274,10 +366,14 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
     )
     setPatientName(b.patient_name)
     setServiceQuery('')
-    setPicked(new Set(b.services.map((s) => s.service_id)))
+    setPicked(
+      new Set(
+        b.services.map((s) => (s.sub_service_id ? s.sub_service_id : s.service_id))
+      )
+    )
     setRates((prev) => {
       const next = { ...prev }
-      for (const s of b.services) next[s.service_id] = String(s.rate)
+      for (const s of b.services) next[s.sub_service_id || s.service_id] = String(s.rate)
       return next
     })
     setDoctorId(b.doctor_id || option?.doctor_id || '')
@@ -317,9 +413,16 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
     try {
       if (option.use_patient_id && !patient) throw new Error('Find the patient before saving')
       if (!option.use_patient_id && !patientName.trim()) throw new Error('Enter the patient name')
-      const lines = option.services
-        .filter((s) => picked.has(s.service_id))
-        .map((s) => ({ service_id: s.service_id, rate: Number(rates[s.service_id]) || 0 }))
+      const lines = items
+        .filter((s) => picked.has(itemKey(s)))
+        .map((s) => {
+          const key = itemKey(s)
+          return {
+            service_id: s.service_id,
+            ...(s.kind === 'subservice' ? { sub_service_id: s.sub_service_id } : {}),
+            rate: Number(rates[key]) || 0,
+          }
+        })
       if (!lines.length) throw new Error('Tick at least one service')
       if (total > 0.01 && Math.abs(balance) > 0.01) {
         throw new Error(`Payment total (${paid.toFixed(2)}) must equal net amount (${total.toFixed(2)})`)
@@ -435,7 +538,7 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
                         type="checkbox"
                         title="Select all"
                         checked={allVisibleChecked}
-                        disabled={visibleBillServices.length === 0}
+                        disabled={visibleBillItems.length === 0}
                         onChange={(e) => toggleVisibleServices(e.target.checked)}
                       />
                     </th>
@@ -458,38 +561,125 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleBillServices.map((s) => (
-                    <tr key={s.service_id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={picked.has(s.service_id)}
-                          onChange={() => {
-                            const next = new Set(picked)
-                            if (next.has(s.service_id)) next.delete(s.service_id)
-                            else next.add(s.service_id)
-                            setPicked(next)
-                            applyServiceChange(next, rates)
-                          }}
-                        />
-                      </td>
-                      <td>{s.service_name}</td>
-                      <td>
-                        <input
-                          className="hms-field"
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={rates[s.service_id] ?? ''}
-                          onChange={(e) => {
-                            const next = { ...rates, [s.service_id]: e.target.value }
-                            setRates(next)
-                            applyServiceChange(picked, next)
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                  {subMode
+                  ? visibleGroups.map((group) => {
+                      const serviceItem = group.items.find((i) => i.kind === 'service')
+                      const subItems = group.items.filter((i) => i.kind === 'subservice')
+                      const serviceKey = serviceItem ? itemKey(serviceItem) : ''
+                      return (
+                        <Fragment key={group.serviceId}>
+                          {serviceItem && (
+                            <tr>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={picked.has(serviceKey)}
+                                  onChange={() => {
+                                    const next = new Set(picked)
+                                    if (next.has(serviceKey)) next.delete(serviceKey)
+                                    else next.add(serviceKey)
+                                    setPicked(next)
+                                    applyServiceChange(next, rates)
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                {serviceItem.service_code ? `${serviceItem.service_code} — ` : ''}
+                                {serviceItem.service_name}
+                              </td>
+                              <td>
+                                <input
+                                  className="hms-field"
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  value={rates[serviceKey] ?? ''}
+                                  onChange={(e) => {
+                                    const next = { ...rates, [serviceKey]: e.target.value }
+                                    setRates(next)
+                                    applyServiceChange(picked, next)
+                                  }}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                          {subItems.map((s) => {
+                            const key = itemKey(s)
+                            const parentName = serviceItem?.service_name || s.service_name
+                            return (
+                              <tr key={key}>
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    checked={picked.has(key)}
+                                    onChange={() => {
+                                      const next = new Set(picked)
+                                      if (next.has(key)) next.delete(key)
+                                      else next.add(key)
+                                      setPicked(next)
+                                      applyServiceChange(next, rates)
+                                    }}
+                                  />
+                                </td>
+                                <td style={{ paddingLeft: 28 }}>
+                                  {s.sub_service_code ? `${s.sub_service_code} — ` : ''}
+                                  {parentName} — {s.sub_service_name}
+                                </td>
+                                <td>
+                                  <input
+                                    className="hms-field"
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
+                                    value={rates[key] ?? ''}
+                                    onChange={(e) => {
+                                      const next = { ...rates, [key]: e.target.value }
+                                      setRates(next)
+                                      applyServiceChange(picked, next)
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </Fragment>
+                      )
+                    })
+                  : visibleBillItems.map((s) => {
+                      const key = itemKey(s)
+                      return (
+                        <tr key={key}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={picked.has(key)}
+                              onChange={() => {
+                                const next = new Set(picked)
+                                if (next.has(key)) next.delete(key)
+                                else next.add(key)
+                                setPicked(next)
+                                applyServiceChange(next, rates)
+                              }}
+                            />
+                          </td>
+                          <td>{s.service_name}</td>
+                          <td>
+                            <input
+                              className="hms-field"
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={rates[key] ?? ''}
+                              onChange={(e) => {
+                                const next = { ...rates, [key]: e.target.value }
+                                setRates(next)
+                                applyServiceChange(picked, next)
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      )
+                    })}
                   <tr>
                     <td colSpan={2}>
                       <strong>Total</strong>

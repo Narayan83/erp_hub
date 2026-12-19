@@ -34,6 +34,9 @@ class SingleServiceOpdOption(Base, TimestampMixin):
     bill_prefix: Mapped[str] = mapped_column(String(10), nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # When true, the bill screen lists sub-services of the chosen service instead of
+    # the option's flat service list, and the setup lets the user pick sub-services.
+    show_sub_services: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     service: Mapped["PatientServiceMaster"] = relationship("PatientServiceMaster")
     doctor: Mapped["Doctor | None"] = relationship("Doctor")
@@ -42,6 +45,12 @@ class SingleServiceOpdOption(Base, TimestampMixin):
         back_populates="option",
         cascade="all, delete-orphan",
         order_by="SingleServiceOpdOptionService.sort_order",
+    )
+    sub_services: Mapped[list["SingleServiceOpdOptionSubService"]] = relationship(
+        "SingleServiceOpdOptionSubService",
+        back_populates="option",
+        cascade="all, delete-orphan",
+        order_by="SingleServiceOpdOptionSubService.sort_order",
     )
 
 
@@ -74,6 +83,37 @@ class SingleServiceOpdOptionService(Base, TimestampMixin):
         "SingleServiceOpdOption", back_populates="services"
     )
     service: Mapped["PatientServiceMaster"] = relationship("PatientServiceMaster")
+
+
+class SingleServiceOpdOptionSubService(Base, TimestampMixin):
+    """Sub services available under one Single Service OPD billing option."""
+
+    __tablename__ = "single_service_opd_option_sub_services"
+    __table_args__ = (
+        UniqueConstraint("option_id", "sub_service_id", name="uq_sso_option_sub_service"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    option_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("single_service_opd_options.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sub_service_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("patient_service_sub_masters.id"),
+        nullable=False,
+        index=True,
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    option: Mapped["SingleServiceOpdOption"] = relationship(
+        "SingleServiceOpdOption", back_populates="sub_services"
+    )
+    sub_service: Mapped["PatientServiceSubMaster"] = relationship("PatientServiceSubMaster")
 
 
 class SingleServiceOpdBill(Base, TimestampMixin):
@@ -148,6 +188,12 @@ class SingleServiceOpdBillLine(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
+    sub_service_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("patient_service_sub_masters.id"),
+        nullable=True,
+        index=True,
+    )
     service_name: Mapped[str] = mapped_column(String(200), nullable=False)
     rate: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -156,3 +202,6 @@ class SingleServiceOpdBillLine(Base, TimestampMixin):
         "SingleServiceOpdBill", back_populates="lines"
     )
     service: Mapped["PatientServiceMaster"] = relationship("PatientServiceMaster")
+    sub_service: Mapped["PatientServiceSubMaster | None"] = relationship(
+        "PatientServiceSubMaster"
+    )

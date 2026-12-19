@@ -10,6 +10,7 @@ from erp_core.product_config import get_product_name
 from modules.hospital.hms.models.doctor import Doctor
 from modules.hospital.hms.models.menu import Menu
 from modules.hospital.hms.models.patient_service_master import PatientServiceMaster
+from modules.hospital.hms.models.patient_service_sub_master import PatientServiceSubMaster
 from modules.hospital.hms.models.payment_mode import PaymentMode
 from modules.hospital.hms.models.role_menu_permission import RoleMenuPermission
 from modules.hospital.hms.models.single_service_opd import (
@@ -17,6 +18,7 @@ from modules.hospital.hms.models.single_service_opd import (
     SingleServiceOpdBillLine,
     SingleServiceOpdOption,
     SingleServiceOpdOptionService,
+    SingleServiceOpdOptionSubService,
 )
 from modules.hospital.hms.repositories.patient import PatientRepository
 from modules.hospital.hms.repositories.single_service_opd import (
@@ -33,6 +35,7 @@ from modules.hospital.hms.schemas.single_service_opd import (
     SingleServiceOpdOptionCreate,
     SingleServiceOpdOptionRead,
     SingleServiceOpdOptionServiceRead,
+    SingleServiceOpdOptionSubServiceRead,
     SingleServiceOpdOptionUpdate,
     SingleServiceOpdUnlinkedMenuRead,
 )
@@ -107,6 +110,44 @@ class SingleServiceOpdService:
         return []
 
     @staticmethod
+    def _sub_service_rows(
+        item: SingleServiceOpdOption,
+    ) -> list[SingleServiceOpdOptionSubServiceRead]:
+        rows: list[SingleServiceOpdOptionSubServiceRead] = []
+        for link in item.sub_services or []:
+            master = link.sub_service
+            rows.append(
+                SingleServiceOpdOptionSubServiceRead(
+                    sub_service_id=link.sub_service_id,
+                    service_id=master.service_id if master else item.service_id,
+                    sub_service_code=master.code if master else None,
+                    sub_service_name=(master.name if master else "") or "",
+                    rate=SingleServiceOpdService._catalog_sub_rate(master),
+                    service_charge=(
+                        Decimal(str(master.service_charge))
+                        if master and master.service_charge is not None
+                        else None
+                    ),
+                    sort_order=int(link.sort_order or 0),
+                )
+            )
+        if rows:
+            return rows
+        return []
+
+    @staticmethod
+    def _catalog_sub_rate(master: PatientServiceSubMaster | None) -> Decimal | None:
+        if master is None:
+            return None
+        rate = Decimal(str(master.rate or 0))
+        charge = Decimal(str(master.service_charge or 0))
+        if rate > 0:
+            return rate
+        if charge > 0:
+            return charge
+        return rate
+
+    @staticmethod
     def _catalog_rate(master: PatientServiceMaster | None) -> Decimal | None:
         """Rate entered on the service. Service charge is used when rate was left at zero."""
         if master is None:
@@ -119,9 +160,28 @@ class SingleServiceOpdService:
             return charge
         return rate
 
-    @classmethod
-    def _option_to_read(cls, item: SingleServiceOpdOption) -> SingleServiceOpdOptionRead:
-        services = cls._service_rows(item)
+    async def _option_to_read(self, item: SingleServiceOpdOption) -> SingleServiceOpdOptionRead:
+        services = self._service_rows(item)
+        sub_services = self._sub_service_rows(item)
+        if item.show_sub_services and not sub_services:
+            service_ids = [row.service_id for row in services] or [item.service_id]
+            sub_masters = await self._sub_services_for_service_ids(service_ids)
+            sub_services = [
+                SingleServiceOpdOptionSubServiceRead(
+                    sub_service_id=master.id,
+                    service_id=master.service_id,
+                    sub_service_code=master.code,
+                    sub_service_name=master.name,
+                    rate=SingleServiceOpdService._catalog_sub_rate(master),
+                    service_charge=(
+                        Decimal(str(master.service_charge))
+                        if master.service_charge is not None
+                        else None
+                    ),
+                    sort_order=0,
+                )
+                for master in sub_masters
+            ]
         if services:
             service_id = services[0].service_id
             service_name = ", ".join(
@@ -137,10 +197,12 @@ class SingleServiceOpdService:
             service_id=service_id,
             service_name=service_name,
             services=services,
+            sub_services=sub_services,
             doctor_id=item.doctor_id,
             doctor_name=item.doctor.full_name if item.doctor else None,
             use_patient_id=item.use_patient_id,
             services_start_unselected=bool(item.services_start_unselected),
+            show_sub_services=bool(item.show_sub_services),
             default_rate=Decimal(str(item.default_rate or 0)),
             bill_prefix=item.bill_prefix,
             sort_order=item.sort_order,
@@ -155,6 +217,8 @@ class SingleServiceOpdService:
                 service_name=line.service_name,
                 rate=Decimal(str(line.rate or 0)),
                 sort_order=int(line.sort_order or 0),
+                sub_service_id=line.sub_service_id,
+                sub_service_name=line.sub_service.name if line.sub_service else None,
             )
             for line in (bill.lines or [])
         ]
@@ -196,7 +260,10 @@ class SingleServiceOpdService:
     async def list_options(self) -> list[SingleServiceOpdOptionRead]:
         await self.ensure_option_menus()
         items = await self.option_repo.list_all()
-        return [self._option_to_read(item) for item in items]
+        reads: list[SingleServiceOpdOptionRead] = []
+        for item in items:
+            reads.append(await self._option_to_read(item))
+        return reads
 
     async def ensure_option_menus(self) -> None:
         """Create or repair the Billing submenu for every saved option.
@@ -233,10 +300,30 @@ class SingleServiceOpdService:
             )
         return rows
 
+    async def _ensure_sub_service_links(self, item: SingleServiceOpdOption) -> None:
+        """Backfill missing sub-service links for options that predate automatic linking."""
+        if not item.show_sub_services:
+            return
+        service_ids = [link.service_id for link in (item.services or [])]
+        if not service_ids and item.service_id:
+            service_ids = [item.service_id]
+        if not service_ids:
+            return
+        catalog = await self._sub_services_for_service_ids(service_ids)
+        linked_ids = {link.sub_service_id for link in (item.sub_services or [])}
+        if all(master.id in linked_ids for master in catalog):
+            return
+        existing_masters = [
+            link.sub_service for link in (item.sub_services or []) if link.sub_service
+        ]
+        merged = existing_masters + [master for master in catalog if master.id not in linked_ids]
+        await self._replace_option_sub_services(item, merged)
+
     async def get_option_by_menu(self, menu_code: str) -> SingleServiceOpdOptionRead:
         item = await self.option_repo.get_by_menu_code(menu_code)
         if item:
-            return self._option_to_read(item)
+            await self._ensure_sub_service_links(item)
+            return await self._option_to_read(item)
         any_item = await self.option_repo.get_by_menu(menu_code)
         if any_item is not None:
             raise HTTPException(
@@ -284,9 +371,19 @@ class SingleServiceOpdService:
         self.session.add(item)
         await self.session.flush()
         await self._replace_option_services(item, masters)
+        if data.show_sub_services:
+            item.show_sub_services = True
+            if data.sub_service_ids:
+                sub_masters = await self._require_sub_services(data.sub_service_ids)
+            else:
+                sub_masters = await self._sub_services_for_masters(masters)
+            await self._replace_option_sub_services(item, sub_masters)
+        else:
+            item.show_sub_services = False
+            await self._replace_option_sub_services(item, [])
         await self._sync_menu(item, grant_permissions=True)
         loaded = await self.option_repo.get_by_id(item.id)
-        return self._option_to_read(loaded)  # type: ignore[arg-type]
+        return await self._option_to_read(loaded)  # type: ignore[arg-type]
 
     async def update_option(
         self, option_id: str, data: SingleServiceOpdOptionUpdate
@@ -302,12 +399,53 @@ class SingleServiceOpdService:
                     status_code=status.HTTP_409_CONFLICT, detail="Option name already exists"
                 )
             item.name = payload["name"].strip()
+        current_service_ids = [link.service_id for link in (item.services or [])]
+        if not current_service_ids and item.service_id:
+            current_service_ids = [item.service_id]
+        new_service_ids = payload.get("service_ids") if "service_ids" in payload else None
+        services_changed = (
+            new_service_ids is not None and set(new_service_ids) != set(current_service_ids)
+        )
+        show_value = payload.get("show_sub_services") if "show_sub_services" in payload else None
+        show_changed = show_value is not None and bool(show_value) != bool(item.show_sub_services)
+        sub_ids_provided = "sub_service_ids" in payload and payload["sub_service_ids"] is not None
+        option_masters: list[PatientServiceMaster] | None = None
         if "service_ids" in payload and payload["service_ids"]:
-            masters = await self._require_services(payload["service_ids"])
-            primary = masters[0]
+            option_masters = await self._require_services(payload["service_ids"])
+            primary = option_masters[0]
             item.service_id = primary.id
             item.service_name = primary.name
-            await self._replace_option_services(item, masters)
+            await self._replace_option_services(item, option_masters)
+        if show_value is not None:
+            item.show_sub_services = bool(show_value)
+        if item.show_sub_services:
+            if sub_ids_provided and payload["sub_service_ids"]:
+                sub_masters = await self._require_sub_services(payload["sub_service_ids"])
+                await self._replace_option_sub_services(item, sub_masters)
+            elif show_changed or services_changed:
+                if option_masters is None:
+                    option_masters = await self._option_service_masters(item)
+                sub_masters = await self._sub_services_for_masters(option_masters)
+                await self._replace_option_sub_services(item, sub_masters)
+            elif sub_ids_provided:
+                await self._replace_option_sub_services(item, [])
+            else:
+                if option_masters is None:
+                    option_masters = await self._option_service_masters(item)
+                catalog = await self._sub_services_for_masters(option_masters)
+                linked_ids = {link.sub_service_id for link in (item.sub_services or [])}
+                if any(master.id not in linked_ids for master in catalog):
+                    existing_masters = [
+                        link.sub_service
+                        for link in (item.sub_services or [])
+                        if link.sub_service
+                    ]
+                    merged = existing_masters + [
+                        master for master in catalog if master.id not in linked_ids
+                    ]
+                    await self._replace_option_sub_services(item, merged)
+        elif show_changed or sub_ids_provided or services_changed:
+            await self._replace_option_sub_services(item, [])
         if "doctor_id" in payload and payload["doctor_id"]:
             doctor = await self._require_doctor(payload["doctor_id"])
             item.doctor_id = doctor.id
@@ -333,7 +471,7 @@ class SingleServiceOpdService:
         await self.session.flush()
         await self._sync_menu(item, grant_permissions=False)
         loaded = await self.option_repo.get_by_id(item.id)
-        return self._option_to_read(loaded)  # type: ignore[arg-type]
+        return await self._option_to_read(loaded)  # type: ignore[arg-type]
 
     async def reorder_options(self, option_ids: list[str]) -> list[SingleServiceOpdOptionRead]:
         """Apply list order as sort_order (0..n) and keep Billing menu order in sync."""
@@ -355,13 +493,16 @@ class SingleServiceOpdService:
                 item.sort_order = index
             await self._sync_menu(item, grant_permissions=False)
         await self.session.flush()
-        return [self._option_to_read(existing[oid]) for oid in option_ids]
+        reads: list[SingleServiceOpdOptionRead] = []
+        for oid in option_ids:
+            reads.append(await self._option_to_read(existing[oid]))
+        return reads
 
     async def delete_option(self, option_id: str) -> SingleServiceOpdOptionRead:
         item = await self.option_repo.get_by_id(option_id)
         if not item:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Option not found")
-        snapshot = self._option_to_read(item)
+        snapshot = await self._option_to_read(item)
         bill_count = await self.bill_repo.count_for_option(option_id)
         if bill_count:
             item.is_active = False
@@ -379,6 +520,7 @@ class SingleServiceOpdService:
         option = await self.option_repo.get_by_id(data.option_id)
         if not option or not option.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Billing option not found")
+        await self._ensure_sub_service_links(option)
         doctor = await self._optional_doctor(data.doctor_id)
 
         services, line_rates = await self._bill_services_and_rates(
@@ -403,7 +545,7 @@ class SingleServiceOpdService:
             patient_no=patient_no,
             patient_name=patient_name,
             doctor_id=doctor.id if doctor else None,
-            service_id=services[0].id,
+            service_id=services[0][0].id,
             service_name=self._summary_service_name(services),
             rate=float(sum(line_rates, Decimal("0"))),
             payment_mode_id=payment_mode_id,
@@ -425,6 +567,7 @@ class SingleServiceOpdService:
         option = await self.option_repo.get_by_id(bill.option_id)
         if not option:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Billing option not found")
+        await self._ensure_sub_service_links(option)
 
         payload = data.model_dump(exclude_unset=True)
         if "bill_date" in payload and payload["bill_date"] is not None:
@@ -435,7 +578,7 @@ class SingleServiceOpdService:
         services_changed = bool(payload.get("lines")) or "service_ids" in payload or (
             "service_id" in payload and payload["service_id"]
         )
-        selected: list[PatientServiceMaster] | None = None
+        selected: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]] | None = None
         line_rates: list[Decimal] | None = None
         if services_changed:
             selected, line_rates = await self._bill_services_and_rates(
@@ -445,7 +588,7 @@ class SingleServiceOpdService:
                 service_id=payload.get("service_id") or bill.service_id,
                 total=Decimal(str(payload.get("rate") if payload.get("rate") is not None else bill.rate)),
             )
-            bill.service_id = selected[0].id
+            bill.service_id = selected[0][0].id
             bill.service_name = self._summary_service_name(selected)
             bill.rate = float(sum(line_rates, Decimal("0")))
         elif "rate" in payload and payload["rate"] is not None:
@@ -590,6 +733,76 @@ class SingleServiceOpdService:
             masters.append(service)
         return masters
 
+    async def _require_sub_services(self, sub_service_ids: list[str]) -> list[PatientServiceSubMaster]:
+        if not sub_service_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="At least one sub service is required",
+            )
+        masters: list[PatientServiceSubMaster] = []
+        seen: set[str] = set()
+        for sub_service_id in sub_service_ids:
+            if sub_service_id in seen:
+                continue
+            seen.add(sub_service_id)
+            sub_service = await self.session.get(PatientServiceSubMaster, sub_service_id)
+            if not sub_service or not sub_service.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="Sub service not found"
+                )
+            masters.append(sub_service)
+        return masters
+
+    async def _sub_services_for_service_ids(
+        self, service_ids: list[str]
+    ) -> list[PatientServiceSubMaster]:
+        if not service_ids:
+            return []
+        result = await self.session.execute(
+            select(PatientServiceSubMaster).where(
+                PatientServiceSubMaster.service_id.in_(service_ids),
+                PatientServiceSubMaster.is_active == True,  # noqa: E712
+            )
+        )
+        return list(result.scalars().all())
+
+    async def _option_service_masters(
+        self, option: SingleServiceOpdOption
+    ) -> list[PatientServiceMaster]:
+        ids = [link.service_id for link in (option.services or [])]
+        if not ids and option.service_id:
+            ids = [option.service_id]
+        if not ids:
+            return []
+        result = await self.session.execute(
+            select(PatientServiceMaster).where(PatientServiceMaster.id.in_(ids))
+        )
+        by_id = {master.id: master for master in result.scalars().all()}
+        return [by_id[sid] for sid in ids if sid in by_id]
+
+    async def _sub_services_for_masters(
+        self, masters: list[PatientServiceMaster]
+    ) -> list[PatientServiceSubMaster]:
+        if not masters:
+            return []
+        service_ids = [master.id for master in masters]
+        result = await self.session.execute(
+            select(PatientServiceSubMaster)
+            .where(
+                PatientServiceSubMaster.service_id.in_(service_ids),
+                PatientServiceSubMaster.is_active == True,  # noqa: E712
+            )
+            .order_by(PatientServiceSubMaster.service_id, PatientServiceSubMaster.code)
+        )
+        seen: set[str] = set()
+        masters_out: list[PatientServiceSubMaster] = []
+        for master in result.scalars().all():
+            if master.id in seen:
+                continue
+            seen.add(master.id)
+            masters_out.append(master)
+        return masters_out
+
     async def _require_doctor(self, doctor_id: str) -> Doctor:
         doctor = await self.session.get(Doctor, doctor_id)
         if not doctor or not doctor.is_active:
@@ -622,12 +835,38 @@ class SingleServiceOpdService:
         # Drop any cached collection so the next load sees the new rows.
         self.session.expire(option, ["services"])
 
+    async def _replace_option_sub_services(
+        self, option: SingleServiceOpdOption, masters: list[PatientServiceSubMaster]
+    ) -> None:
+        await self.session.execute(
+            delete(SingleServiceOpdOptionSubService).where(
+                SingleServiceOpdOptionSubService.option_id == option.id
+            )
+        )
+        await self.session.flush()
+        for index, master in enumerate(masters):
+            self.session.add(
+                SingleServiceOpdOptionSubService(
+                    option_id=option.id,
+                    sub_service_id=master.id,
+                    sort_order=index,
+                )
+            )
+        await self.session.flush()
+        self.session.expire(option, ["sub_services"])
+
     def _allowed_services(
         self, option: SingleServiceOpdOption
     ) -> dict[str, PatientServiceMaster | None]:
         allowed = {link.service_id: link.service for link in (option.services or [])}
         if not allowed and option.service_id:
             allowed = {option.service_id: option.service}
+        return allowed
+
+    def _allowed_sub_services(
+        self, option: SingleServiceOpdOption
+    ) -> dict[str, PatientServiceSubMaster | None]:
+        allowed = {link.sub_service_id: link.sub_service for link in (option.sub_services or [])}
         return allowed
 
     async def _bill_services_and_rates(
@@ -638,32 +877,84 @@ class SingleServiceOpdService:
         service_ids: list[str] | None,
         service_id: str | None,
         total: Decimal,
-    ) -> tuple[list[PatientServiceMaster], list[Decimal]]:
-        written: list[tuple[str, Decimal]] = []
+    ) -> tuple[list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]], list[Decimal]]:
+        written: list[tuple[str, str | None, Decimal]] = []
         for raw in lines or []:
             if isinstance(raw, dict):
                 sid = str(raw.get("service_id") or "").strip()
+                sub_sid = str(raw.get("sub_service_id") or "").strip() or None
                 amount = Decimal(str(raw.get("rate") or 0))
             else:
                 sid = str(getattr(raw, "service_id", "") or "").strip()
+                sub_sid = str(getattr(raw, "sub_service_id", "") or "").strip() or None
                 amount = Decimal(str(getattr(raw, "rate", 0) or 0))
             if sid:
-                written.append((sid, amount))
+                written.append((sid, sub_sid, amount))
         if written:
-            services = await self._resolve_bill_services(
-                option, [sid for sid, _amount in written], None
+            entries = await self._resolve_bill_entries(
+                option,
+                [(sid, sub_sid) for sid, sub_sid, _amount in written],
             )
-            rate_by_id = {sid: amount for sid, amount in written}
-            return services, [rate_by_id[service.id] for service in services]
-        services = await self._resolve_bill_services(option, service_ids, service_id)
-        return services, self._split_line_rates(services, total)
+            rate_by_key = {(sid, sub_sid): amount for sid, sub_sid, amount in written}
+            rates = []
+            for service, sub_service in entries:
+                key = (service.id, sub_service.id if sub_service else None)
+                rates.append(rate_by_key.get(key, Decimal("0")))
+            return entries, rates
+        entries = await self._resolve_bill_entries(option, [], service_ids, service_id)
+        return entries, self._split_line_rates(entries, total)
 
-    async def _resolve_bill_services(
+    async def _resolve_bill_entries(
         self,
         option: SingleServiceOpdOption,
-        service_ids: list[str] | None,
-        service_id: str | None,
-    ) -> list[PatientServiceMaster]:
+        picked: list[tuple[str, str | None]] | None = None,
+        service_ids: list[str] | None = None,
+        service_id: str | None = None,
+    ) -> list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]]:
+        if option.show_sub_services:
+            allowed = self._allowed_sub_services(option)
+            if allowed:
+                ids: list[str] = []
+                sub_by_service: dict[str, str] = {}
+                for raw in picked or []:
+                    sid, sub_sid = raw
+                    if not sub_sid:
+                        continue
+                    if sub_sid not in ids:
+                        ids.append(sub_sid)
+                    sub_by_service[sub_sid] = sid
+                if not ids and service_id:
+                    ids.append(str(service_id).strip())
+                if not ids:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Select at least one sub service",
+                    )
+                entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]] = []
+                for sub_sid in ids:
+                    if sub_sid not in allowed:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Selected sub service is not part of this billing option",
+                        )
+                    sub_service = allowed[sub_sid]
+                    if sub_service is None:
+                        sub_service = await self.session.get(PatientServiceSubMaster, sub_sid)
+                    if not sub_service or not sub_service.is_active:
+                        raise HTTPException(
+                            status_code=status.HTTP_404_NOT_FOUND, detail="Sub service not found"
+                        )
+                    service = sub_service.service or await self.session.get(
+                        PatientServiceMaster, sub_service.service_id
+                    )
+                    if not service or not service.is_active:
+                        raise HTTPException(
+                            status_code=status.HTTP_404_NOT_FOUND, detail="Parent service not found"
+                        )
+                    entries.append((service, sub_service))
+                return entries
+        # Non sub-service mode: pick plain services (also fallback when
+        # show_sub_services is on but no sub services are linked to the option).
         allowed = self._allowed_services(option)
         ids: list[str] = []
         for raw in service_ids or []:
@@ -679,7 +970,7 @@ class SingleServiceOpdService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Select at least one service",
             )
-        masters: list[PatientServiceMaster] = []
+        entries = []
         for sid in ids:
             if sid not in allowed:
                 raise HTTPException(
@@ -691,32 +982,41 @@ class SingleServiceOpdService:
                 service = await self.session.get(PatientServiceMaster, sid)
             if not service or not service.is_active:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
-            masters.append(service)
-        return masters
+            entries.append((service, None))
+        return entries
 
     @staticmethod
-    def _summary_service_name(services: list[PatientServiceMaster]) -> str:
-        text = ", ".join(service.name for service in services if service.name)
+    def _summary_service_name(
+        entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]]
+    ) -> str:
+        parts = []
+        for service, sub_service in entries:
+            name = sub_service.name if sub_service else service.name
+            parts.append(name)
+        text = ", ".join(part for part in parts if part)
         return (text or "Service")[:200]
 
     @staticmethod
     def _split_line_rates(
-        services: list[PatientServiceMaster], total: Decimal
+        entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]],
+        total: Decimal,
     ) -> list[Decimal]:
         """Line amounts that add up to the amount collected on the bill."""
         total = Decimal(str(total or 0)).quantize(Decimal("0.01"))
-        if not services:
+        if not entries:
             return []
-        if len(services) == 1:
+        if len(entries) == 1:
             return [total]
-        catalog = [Decimal(str(service.rate or 0)) for service in services]
+        catalog = [
+            Decimal(str((sub or service).rate or 0)) for service, sub in entries
+        ]
         catalog_sum = sum(catalog, Decimal("0"))
         if catalog_sum == total:
             return [amount.quantize(Decimal("0.01")) for amount in catalog]
         if catalog_sum == 0:
-            share = (total / len(services)).quantize(Decimal("0.01"))
-            rates = [share] * (len(services) - 1)
-            rates.append((total - share * (len(services) - 1)).quantize(Decimal("0.01")))
+            share = (total / len(entries)).quantize(Decimal("0.01"))
+            rates = [share] * (len(entries) - 1)
+            rates.append((total - share * (len(entries) - 1)).quantize(Decimal("0.01")))
             return rates
         rates: list[Decimal] = []
         running = Decimal("0")
@@ -732,20 +1032,21 @@ class SingleServiceOpdService:
     async def _replace_bill_lines(
         self,
         bill: SingleServiceOpdBill,
-        services: list[PatientServiceMaster],
+        entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]],
         rates: list[Decimal],
     ) -> None:
         await self.session.execute(
             delete(SingleServiceOpdBillLine).where(SingleServiceOpdBillLine.bill_id == bill.id)
         )
         await self.session.flush()
-        for index, service in enumerate(services):
+        for index, (service, sub_service) in enumerate(entries):
             rate = rates[index] if index < len(rates) else Decimal("0")
             self.session.add(
                 SingleServiceOpdBillLine(
                     bill_id=bill.id,
                     service_id=service.id,
-                    service_name=service.name,
+                    sub_service_id=sub_service.id if sub_service else None,
+                    service_name=(sub_service.name if sub_service else service.name),
                     rate=float(rate),
                     sort_order=index,
                 )
