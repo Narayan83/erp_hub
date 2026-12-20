@@ -39,6 +39,7 @@ const placed = (f: Field) => f.x_mm !== null && f.x_mm !== undefined
 export const STANDARD_PAGE_MM: Record<string, [number, number]> = {
   A4: [210.0, 297.0],
   A5: [148.0, 210.0],
+  A5_PORTRAIT: [210.0, 148.0],
   A6: [105.0, 148.0],
   LETTER: [215.9, 279.4],
   LEGAL: [215.9, 355.6],
@@ -47,10 +48,26 @@ export const STANDARD_PAGE_MM: Record<string, [number, number]> = {
 export const STANDARD_PAGE_LABELS: { code: string; label: string }[] = [
   { code: 'A4', label: 'A4' },
   { code: 'A5', label: 'A5' },
+  { code: 'A5_PORTRAIT', label: 'A5 portrait' },
   { code: 'A6', label: 'A6' },
   { code: 'LETTER', label: 'Letter' },
   { code: 'LEGAL', label: 'Legal' },
 ]
+
+/** Sheets whose millimetres are already the printed page. Landscape does not swap them. */
+export function isFixedSheet(format: string): boolean {
+  return String(format || '').toUpperCase() === 'A5_PORTRAIT'
+}
+
+/** True when this page already has a layout the user placed on the sheet. */
+export function pageIsPlaced(bands: BandFields | null | undefined): boolean {
+  if (!bands) return false
+  return BAND_IDS.some((band) =>
+    (bands[band] || []).some(
+      (field) => field.visible && field.x_mm !== null && field.x_mm !== undefined && field.y_mm !== null && field.y_mm !== undefined,
+    ),
+  )
+}
 
 export const TEXT_FIELDS = new Set(['bill_title', 'computer_note', 'signature', 'thanks'])
 export const STATIC_TEXT_PLACEHOLDERS = new Set(['', 'Caption', 'Custom caption text', 'Text'])
@@ -95,7 +112,7 @@ export function paperMm(
   const page = layout?.custom_pages?.[format] || fallbackPages?.[format]
   if (page) return [Number(page.width_mm) || 210, Number(page.height_mm) || 297]
   const [w, h] = STANDARD_PAGE_MM[code] || STANDARD_PAGE_MM.A4
-  if (orientation === 'landscape') return [h, w]
+  if (orientation === 'landscape' && !isFixedSheet(code)) return [h, w]
   return [w, h]
 }
 

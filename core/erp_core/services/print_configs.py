@@ -224,7 +224,7 @@ class PrintConfigService:
             paper_size=data.paper_size,
             custom_width_mm=data.custom_width_mm,
             custom_height_mm=data.custom_height_mm,
-            orientation=data.orientation,
+            orientation="portrait" if data.paper_size == "A5_PORTRAIT" else data.orientation,
             print_mode=data.print_mode,
             margin_top_mm=data.margin_top_mm,
             margin_right_mm=data.margin_right_mm,
@@ -250,6 +250,10 @@ class PrintConfigService:
                 value = value.strip()
             setattr(item, field, value)
         item.printer_name = None
+        if item.paper_size == "A5_PORTRAIT":
+            item.orientation = "portrait"
+            item.custom_width_mm = None
+            item.custom_height_mm = None
         if item.paper_size == "CUSTOM" and (not item.custom_width_mm or not item.custom_height_mm):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -275,7 +279,7 @@ class PrintConfigService:
         item.paper_size = data.paper_size
         item.custom_width_mm = data.custom_width_mm
         item.custom_height_mm = data.custom_height_mm
-        item.orientation = data.orientation
+        item.orientation = "portrait" if data.paper_size == "A5_PORTRAIT" else data.orientation
         item.print_mode = data.print_mode
         item.margin_top_mm = data.margin_top_mm
         item.margin_right_mm = data.margin_right_mm

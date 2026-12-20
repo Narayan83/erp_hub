@@ -20,6 +20,10 @@ def _template_orientation(layout: dict[str, Any] | None, fmt: str, fallback: str
         if isinstance(value, dict) and str(key).upper() == fmt_u:
             meta = value
             break
+    from erp_core.printing.layouts import is_fixed_sheet
+
+    if is_fixed_sheet(fmt_u):
+        return "portrait"
     meta_orientation = str(meta.get("orientation") or "").lower()
     if meta_orientation in {"portrait", "landscape"}:
         return meta_orientation
@@ -36,10 +40,14 @@ def orient_page_mm(
 
     A stock size such as A4 is stored tall. Landscape on that stock size is the
     wide sheet (297 × 210). A custom page already has the millimetres you typed,
-    so those are not swapped again.
+    so those are not swapped again. A5 portrait is fixed at 210 × 148 mm.
     """
+    from erp_core.printing.layouts import is_fixed_sheet
+
     orientation = orientation if orientation in {"portrait", "landscape"} else "portrait"
     code = str(fmt or "").upper()
+    if is_fixed_sheet(code):
+        return float(width), float(height), "portrait"
     if orientation == "landscape" and not code.startswith("CUSTOM"):
         return float(height), float(width), orientation
     return float(width), float(height), orientation

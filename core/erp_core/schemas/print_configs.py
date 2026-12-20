@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-PaperSize = Literal["A4", "A5", "A6", "LETTER", "LEGAL", "CUSTOM"]
+PaperSize = Literal["A4", "A5", "A5_PORTRAIT", "A6", "LETTER", "LEGAL", "CUSTOM"]
 Orientation = Literal["portrait", "landscape"]
 PrintMode = Literal["preview", "direct"]
 

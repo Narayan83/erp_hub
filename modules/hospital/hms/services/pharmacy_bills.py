@@ -211,7 +211,7 @@ class PharmacyBillService:
 
         bill_date = data.bill_date or date.today()
         lines_data = await self._resolve_sale_lines(
-            data.lines, default_rate_field="purchase_rate", purchase_discounts=True
+            data.lines, default_rate_field="purchase_rate", purchase_discounts=True, pack_pricing=True
         )
 
         if bill_kind == "return":
@@ -448,7 +448,7 @@ class PharmacyBillService:
 
         bill_date = data.bill_date or date.today()
         lines_data = await self._resolve_sale_lines(
-            data.lines, default_rate_field="purchase_rate", purchase_discounts=True
+            data.lines, default_rate_field="purchase_rate", purchase_discounts=True, pack_pricing=True
         )
         if bill_kind == "return":
             await self._check_purchase_return(lines_data, own_bill=bill)
@@ -820,8 +820,44 @@ class PharmacyBillService:
             details=details,
         )
 
+    @staticmethod
+    def _positive_factor(value) -> Decimal:
+        try:
+            factor = Decimal(str(value if value is not None else 0))
+        except Exception:
+            factor = Decimal("0")
+        return factor if factor > 0 else Decimal("0")
+
+    @classmethod
+    def _pack_factor(cls, item, line_factor) -> Decimal:
+        sent = cls._positive_factor(line_factor)
+        if sent > 0:
+            return sent
+        master = cls._positive_factor(getattr(item, "factor", None))
+        return master if master > 0 else Decimal("1")
+
+    @staticmethod
+    def _tablet_qty(number: int, factor: Decimal) -> int:
+        tablets = (Decimal(number) * factor).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        return max(1, int(tablets))
+
+    @classmethod
+    def _purchase_packs(cls, line, factor: Decimal) -> tuple[int, int]:
+        nos = max(1, int(line.nos or 1))
+        qty = max(1, int(line.quantity or 1))
+        tablets_from_nos = cls._tablet_qty(nos, factor)
+        if qty == tablets_from_nos or nos > 1:
+            return nos, tablets_from_nos if qty != tablets_from_nos else qty
+        number = qty
+        return number, cls._tablet_qty(number, factor)
+
     async def _resolve_sale_lines(
-        self, lines, *, default_rate_field: str = "sale_rate", purchase_discounts: bool = False
+        self,
+        lines,
+        *,
+        default_rate_field: str = "sale_rate",
+        purchase_discounts: bool = False,
+        pack_pricing: bool = False,
     ) -> list[dict]:
         resolved: list[dict] = []
         for line in lines:
@@ -832,11 +868,18 @@ class PharmacyBillService:
                     detail=f"Invalid pharmacy item: {line.item_id}",
                 )
             default_rate = getattr(item, default_rate_field) or Decimal("0")
-            rate = Decimal(str(line.rate if line.rate is not None else default_rate))
-            qty = line.quantity
-            nos = line.nos or 1
-            factor = Decimal(str(line.factor or 1))
-            amount = (Decimal(nos) * factor * Decimal(qty) * rate).quantize(Decimal("0.01"))
+            entered_rate = Decimal(str(line.rate if line.rate is not None else default_rate))
+            if pack_pricing:
+                factor = self._pack_factor(item, line.factor)
+                nos, qty = self._purchase_packs(line, factor)
+                rate = (entered_rate / factor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                amount = (Decimal(nos) * entered_rate).quantize(Decimal("0.01"))
+            else:
+                qty = line.quantity
+                nos = 1
+                factor = self._positive_factor(getattr(item, "factor", None)) or Decimal("1")
+                rate = entered_rate
+                amount = (Decimal(qty) * rate).quantize(Decimal("0.01"))
             tax_percent = Decimal(str(line.tax_percent or 0))
             tax_amount = (
                 Decimal(str(line.tax_amount))

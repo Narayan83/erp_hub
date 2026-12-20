@@ -458,9 +458,28 @@ def build_pathology_bill_context(bill: Any, *, hospital_name: str = HOSPITAL_NAM
     }
 
 
-def _pharmacy_line_rows(lines: list[Any]) -> list[dict[str, Any]]:
+def _purchase_pack_qty_rate(line: Any) -> tuple[Any, Any]:
+    """Purchase bills show number and pack rate; stored qty/rate are tablets."""
+    factor = Decimal(str(_bill_field(line, "factor", 1) or 1))
+    if factor <= 0:
+        factor = Decimal("1")
+    nos = int(_bill_field(line, "nos", 1) or 1)
+    qty = int(_bill_field(line, "quantity", 1) or 1)
+    rate = Decimal(str(_bill_field(line, "rate", 0) or 0))
+    expected = int((Decimal(nos) * factor).quantize(Decimal("1")))
+    if qty == expected and (factor != 1 or nos != 1 or nos == qty):
+        return nos, (rate * factor).quantize(Decimal("0.01"))
+    return qty, rate
+
+
+def _pharmacy_line_rows(lines: list[Any], *, pack_pricing: bool = False) -> list[dict[str, Any]]:
     rows = []
     for index, line in enumerate(lines, start=1):
+        qty, rate = (
+            _purchase_pack_qty_rate(line)
+            if pack_pricing
+            else (_bill_field(line, "quantity", 1), _bill_field(line, "rate", 0))
+        )
         rows.append(
             {
                 "sr": index,
@@ -472,8 +491,8 @@ def _pharmacy_line_rows(lines: list[Any]) -> list[dict[str, Any]]:
                 "unit": _bill_field(line, "unit", "") or "",
                 "schedule": _bill_field(line, "schedule", "") or "",
                 "mrp": _fmt_money(_bill_field(line, "mrp", 0)),
-                "rate": _fmt_money(_bill_field(line, "rate", 0)),
-                "qty": _bill_field(line, "quantity", 1),
+                "rate": _fmt_money(rate),
+                "qty": qty,
                 "line_amount": _fmt_money(_bill_field(line, "amount", 0)),
                 "disc_percent": _fmt_money(_bill_field(line, "line_discount_percent", 0)),
                 "disc_amount": _fmt_money(_bill_field(line, "line_discount_amount", 0)),
@@ -539,7 +558,7 @@ def build_pharmacy_purchase_bill_context(
         "adjust_advance": "0.00",
         "gross_amount": _fmt_money(_bill_field(bill, "gross_amount", 0)),
         "net_amount": _fmt_money(_bill_field(bill, "net_amount", 0)),
-        "lines": _pharmacy_line_rows(_active_lines(bill)),
+        "lines": _pharmacy_line_rows(_active_lines(bill), pack_pricing=True),
         "remarks": _bill_field(bill, "remarks", ""),
     }
 

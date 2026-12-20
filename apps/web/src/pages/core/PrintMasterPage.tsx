@@ -40,7 +40,17 @@ type Draft = {
   is_active: boolean
 }
 
-const PAPER_SIZES = ['A4', 'A5', 'A6', 'LETTER', 'LEGAL', 'CUSTOM']
+const PAPER_SIZES = [
+  { code: 'A4', label: 'A4' },
+  { code: 'A5', label: 'A5' },
+  { code: 'A5_PORTRAIT', label: 'A5 portrait' },
+  { code: 'A6', label: 'A6' },
+  { code: 'LETTER', label: 'Letter' },
+  { code: 'LEGAL', label: 'Legal' },
+  { code: 'CUSTOM', label: 'Custom' },
+]
+
+const paperLabel = (code: string) => PAPER_SIZES.find((p) => p.code === code)?.label || code
 
 const emptyDraft = (): Draft => ({
   code: '',
@@ -85,7 +95,7 @@ function payloadOf(d: Draft) {
     paper_size: d.paper_size,
     custom_width_mm: custom ? Number(d.custom_width_mm) || null : null,
     custom_height_mm: custom ? Number(d.custom_height_mm) || null : null,
-    orientation: d.orientation,
+    orientation: d.paper_size === 'A5_PORTRAIT' ? 'portrait' : d.orientation,
     print_mode: d.print_mode,
     margin_top_mm: Number(d.margin_top_mm) || 0,
     margin_right_mm: Number(d.margin_right_mm) || 0,
@@ -281,7 +291,9 @@ export function PrintMasterPage() {
                 <td>
                   {r.paper_size === 'CUSTOM' && r.custom_width_mm && r.custom_height_mm
                     ? `Custom ${r.custom_width_mm} × ${r.custom_height_mm} mm`
-                    : r.paper_size}
+                    : r.paper_size === 'A5_PORTRAIT'
+                      ? 'A5 portrait (210 × 148 mm)'
+                      : paperLabel(r.paper_size)}
                 </td>
                 <td>{r.orientation}</td>
                 <td>{r.print_mode}</td>
@@ -393,11 +405,25 @@ export function PrintMasterPage() {
                 <select
                   className="form-select form-select-sm"
                   value={d.paper_size}
-                  onChange={(e) => set('paper_size', e.target.value)}
+                  onChange={(e) => {
+                    const paper = e.target.value
+                    setEditing((cur) =>
+                      cur
+                        ? {
+                            ...cur,
+                            draft: {
+                              ...cur.draft,
+                              paper_size: paper,
+                              orientation: paper === 'A5_PORTRAIT' ? 'portrait' : cur.draft.orientation,
+                            },
+                          }
+                        : cur,
+                    )
+                  }}
                 >
                   {PAPER_SIZES.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
+                    <option key={p.code} value={p.code}>
+                      {p.label}
                     </option>
                   ))}
                 </select>
@@ -412,7 +438,8 @@ export function PrintMasterPage() {
                 <label className="form-label small mb-1">Orientation</label>
                 <select
                   className="form-select form-select-sm"
-                  value={d.orientation}
+                  value={d.paper_size === 'A5_PORTRAIT' ? 'portrait' : d.orientation}
+                  disabled={d.paper_size === 'A5_PORTRAIT'}
                   onChange={(e) => set('orientation', e.target.value)}
                 >
                   <option value="portrait">Portrait</option>

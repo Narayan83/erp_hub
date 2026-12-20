@@ -24,6 +24,7 @@ from erp_core.printing.layouts import (
     collect_shared_pages,
     custom_pages_of,
     default_document_layout,
+    is_fixed_sheet,
     normalize_layout,
     paper_mm,
     resolve_format,
@@ -128,7 +129,7 @@ async def get_print_layout(
         "id": obj.id if obj else None,
         "code": code_u,
         "name": name,
-        "paper_size": active if active.startswith("CUSTOM_") else paper,
+        "paper_size": active or paper,
         "custom_width_mm": obj.custom_width_mm if obj else None,
         "custom_height_mm": obj.custom_height_mm if obj else None,
         "orientation": (
@@ -183,9 +184,16 @@ async def save_print_layout(
             layout["active_format"] = paper
     else:
         layout["active_format"] = resolve_format(layout, paper or layout.get("active_format") or "A4")
-    if data.orientation in {"portrait", "landscape"}:
+    fmt = resolve_format(layout, layout.get("active_format") or paper or obj.paper_size)
+    if is_fixed_sheet(fmt) or is_fixed_sheet(obj.paper_size):
+        obj.orientation = "portrait"
+        page = dict(layout.get("page") or {})
+        current = dict(page.get(fmt) or {})
+        current["orientation"] = "portrait"
+        page[fmt] = current
+        layout["page"] = page
+    elif data.orientation in {"portrait", "landscape"}:
         obj.orientation = data.orientation
-        fmt = resolve_format(layout, layout.get("active_format") or paper or obj.paper_size)
         page = dict(layout.get("page") or {})
         current = dict(page.get(fmt) or {})
         current["orientation"] = data.orientation

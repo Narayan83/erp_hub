@@ -4,7 +4,10 @@ import { listAll } from './billing/paged'
 import { openHospitalReport } from './billing/report'
 import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
-import { readRememberedPatient } from './shared/rememberedPatient'
+import {
+  readRememberedPatientIfAutoPopulate,
+  usePatientIdAutoPopulate,
+} from './shared/patientAutoPopulate'
 import {
   BillLine,
   CatalogService,
@@ -72,10 +75,12 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   const modify = mode === 'modify'
   const reprint = mode === 'reprint'
   const cancel = mode === 'cancel'
+  const autoPopulate = usePatientIdAutoPopulate()
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
   const [guestName, setGuestName] = useState('')
+  const [patientMobile, setPatientMobile] = useState('')
   const [patientIdRequired, setPatientIdRequired] = useState(true)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
@@ -177,9 +182,9 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
 
   useEffect(() => {
     if (mode !== 'create' || initialBillId) return
-    const remembered = readRememberedPatient()
-    if (!remembered) return
-    void selectPatient(remembered)
+    void readRememberedPatientIfAutoPopulate().then((remembered) => {
+      if (remembered) void selectPatient(remembered)
+    })
     // Fill once when a new pathology bill opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -215,7 +220,8 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
   async function selectPatient(p: Patient) {
     setPatient(p)
     setPatientNo(p.patient_no)
-    setGuestName('')
+    setGuestName(p.full_name || '')
+    setPatientMobile(p.mobile || p.phone || '')
     try {
       const dep = await api.get<{ balance: number | string }>('/hospital/cashbook/patient-deposit', {
         patient_id: p.id,
@@ -224,7 +230,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     } catch {
       setDeposit(0)
     }
-    setStatus(`Patient ${p.patient_no} — ${p.full_name}`)
+    setStatus(`Patient ${p.patient_no} selected`)
   }
 
   async function loadBill(id: string) {
@@ -304,11 +310,13 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     if (bill.patient_id) {
       setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
       setPatientNo(bill.patient_no || '')
-      setGuestName('')
+      setGuestName(bill.patient_name || '')
+      setPatientMobile('')
     } else {
       setPatient(null)
       setPatientNo('')
       setGuestName(bill.patient_name || '')
+      setPatientMobile('')
     }
     setLines(
       (bill.lines || []).map((l) => ({
@@ -372,6 +380,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
     setPatient(null)
     setPatientNo('')
     setGuestName('')
+    setPatientMobile('')
     setDeposit(0)
     setError(null)
     setStatus('Cleared')
@@ -384,6 +393,7 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
         patient,
         patientNo,
         guestName,
+        patientMobile,
         billDate,
         sampleNo,
         sampleDate,
@@ -411,7 +421,8 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
       const h = JSON.parse(raw)
       setPatient(h.patient)
       setPatientNo(h.patientNo || '')
-      setGuestName(h.guestName || '')
+      setGuestName(h.guestName || h.patient?.full_name || '')
+      setPatientMobile(h.patientMobile || h.patient?.mobile || h.patient?.phone || '')
       setBillDate(h.billDate || todayIso())
       setSampleNo(h.sampleNo || '')
       setSampleDate(h.sampleDate || todayIso())
@@ -646,10 +657,16 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
               <label>Patient Name</label>
               <input
                 className="hms-field"
-                readOnly={patientIdRequired || Boolean(patient) || modify || readOnlyLookup}
-                value={patient?.full_name || guestName}
+                readOnly={modify || readOnlyLookup || (autoPopulate && (patientIdRequired || Boolean(patient)))}
+                value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
-                placeholder={patientIdRequired ? '' : 'Type name to bill without a patient ID'}
+                placeholder={
+                  autoPopulate
+                    ? patientIdRequired
+                      ? ''
+                      : 'Type name to bill without a patient ID'
+                    : 'Paste or type patient name'
+                }
               />
             </div>
             {!patientIdRequired && !modify && !readOnlyLookup && (
@@ -657,7 +674,13 @@ export function PathologyBillPage({ mode = 'create', initialBillId }: Props) {
             )}
             <div className="hms-form-row">
               <label>Mobile</label>
-              <input className="hms-field" readOnly value={patient?.mobile || patient?.phone || ''} />
+              <input
+                className="hms-field"
+                readOnly={modify || readOnlyLookup || autoPopulate}
+                value={patientMobile}
+                onChange={(e) => setPatientMobile(e.target.value)}
+                placeholder={autoPopulate ? '' : 'Paste or type mobile'}
+              />
             </div>
           </div>
 

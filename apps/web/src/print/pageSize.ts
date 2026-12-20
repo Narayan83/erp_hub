@@ -1,6 +1,7 @@
 const NAMED_PAGES: { code: string; label: string; width: number; height: number }[] = [
   { code: 'A6', label: 'A6', width: 105, height: 148 },
   { code: 'A5', label: 'A5', width: 148, height: 210 },
+  { code: 'A5_PORTRAIT', label: 'A5 portrait', width: 210, height: 148 },
   { code: 'A4', label: 'A4', width: 210, height: 297 },
   { code: 'LETTER', label: 'Letter', width: 215.9, height: 279.4 },
   { code: 'LEGAL', label: 'Legal', width: 215.9, height: 355.6 },
@@ -30,6 +31,10 @@ function nameFromCode(code: string | null) {
 }
 
 function nameFromMm(width: number, height: number) {
+  const exact = NAMED_PAGES.find(
+    (page) => Math.abs(page.width - width) < 1.5 && Math.abs(page.height - height) < 1.5,
+  )
+  if (exact) return exact.label
   const short = Math.min(width, height)
   const long = Math.max(width, height)
   const known = NAMED_PAGES.find(
@@ -69,7 +74,7 @@ function pageFromAtRule(html: string): { widthMm: number; heightMm: number; orie
       orientationWord(spec.match(/\b(portrait|landscape)\b/)?.[1]) ?? orientationFromShape(widthMm, heightMm)
     return { widthMm, heightMm, orientation, sizeName: nameFromMm(widthMm, heightMm) }
   }
-  const named = spec.match(/\b(a6|a5|a4|letter|legal)\b/)
+  const named = spec.match(/\b(a5_portrait|a6|a5|a4|letter|legal)\b/)
   if (!named) return null
   const page = NAMED_PAGES.find((item) => item.code.toLowerCase() === named[1] || item.label.toLowerCase() === named[1])
   if (!page) return null

@@ -894,6 +894,8 @@ class SingleServiceOpdService:
             entries = await self._resolve_bill_entries(
                 option,
                 [(sid, sub_sid) for sid, sub_sid, _amount in written],
+                [sid for sid, sub_sid, _amount in written if not sub_sid],
+                service_id,
             )
             rate_by_key = {(sid, sub_sid): amount for sid, sub_sid, amount in written}
             rates = []
@@ -912,51 +914,48 @@ class SingleServiceOpdService:
         service_id: str | None = None,
     ) -> list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]]:
         if option.show_sub_services:
-            allowed = self._allowed_sub_services(option)
-            if allowed:
-                ids: list[str] = []
-                sub_by_service: dict[str, str] = {}
+            allowed_subs = self._allowed_sub_services(option)
+            if allowed_subs:
+                entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]] = []
+                seen: set[tuple[str, str | None]] = set()
                 for raw in picked or []:
                     sid, sub_sid = raw
-                    if not sub_sid:
+                    sid = str(sid or "").strip()
+                    sub_sid = str(sub_sid or "").strip() or None
+                    key = (sid, sub_sid)
+                    if key in seen:
                         continue
-                    if sub_sid not in ids:
-                        ids.append(sub_sid)
-                    sub_by_service[sub_sid] = sid
-                if not ids and service_id:
-                    ids.append(str(service_id).strip())
-                if not ids:
+                    if sub_sid:
+                        seen.add(key)
+                        entries.append(await self._resolve_picked_sub_service(allowed_subs, sub_sid))
+                    elif sid:
+                        seen.add(key)
+                        entries.append((await self._resolve_picked_service(option, sid), None))
+                if not entries and service_id:
+                    raw_id = str(service_id).strip()
+                    if raw_id in allowed_subs:
+                        entries.append(await self._resolve_picked_sub_service(allowed_subs, raw_id))
+                    elif raw_id:
+                        entries.append((await self._resolve_picked_service(option, raw_id), None))
+                if not entries:
+                    for raw in service_ids or []:
+                        sid = str(raw or "").strip()
+                        if sid:
+                            entries.append((await self._resolve_picked_service(option, sid), None))
+                if not entries:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Select at least one sub service",
+                        detail="Select at least one service",
                     )
-                entries: list[tuple[PatientServiceMaster, PatientServiceSubMaster | None]] = []
-                for sub_sid in ids:
-                    if sub_sid not in allowed:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Selected sub service is not part of this billing option",
-                        )
-                    sub_service = allowed[sub_sid]
-                    if sub_service is None:
-                        sub_service = await self.session.get(PatientServiceSubMaster, sub_sid)
-                    if not sub_service or not sub_service.is_active:
-                        raise HTTPException(
-                            status_code=status.HTTP_404_NOT_FOUND, detail="Sub service not found"
-                        )
-                    service = sub_service.service or await self.session.get(
-                        PatientServiceMaster, sub_service.service_id
-                    )
-                    if not service or not service.is_active:
-                        raise HTTPException(
-                            status_code=status.HTTP_404_NOT_FOUND, detail="Parent service not found"
-                        )
-                    entries.append((service, sub_service))
                 return entries
         # Non sub-service mode: pick plain services (also fallback when
         # show_sub_services is on but no sub services are linked to the option).
         allowed = self._allowed_services(option)
         ids: list[str] = []
+        for sid, _sub_sid in picked or []:
+            sid = str(sid or "").strip()
+            if sid and sid not in ids:
+                ids.append(sid)
         for raw in service_ids or []:
             sid = str(raw or "").strip()
             if sid and sid not in ids:
@@ -972,18 +971,50 @@ class SingleServiceOpdService:
             )
         entries = []
         for sid in ids:
-            if sid not in allowed:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Selected service is not part of this billing option",
-                )
-            service = allowed[sid]
-            if service is None:
-                service = await self.session.get(PatientServiceMaster, sid)
-            if not service or not service.is_active:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
-            entries.append((service, None))
+            entries.append((await self._resolve_picked_service(option, sid), None))
         return entries
+
+    async def _resolve_picked_service(
+        self, option: SingleServiceOpdOption, service_id: str
+    ) -> PatientServiceMaster:
+        allowed = self._allowed_services(option)
+        if service_id not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected service is not part of this billing option",
+            )
+        service = allowed[service_id]
+        if service is None:
+            service = await self.session.get(PatientServiceMaster, service_id)
+        if not service or not service.is_active:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
+        return service
+
+    async def _resolve_picked_sub_service(
+        self,
+        allowed: dict[str, PatientServiceSubMaster | None],
+        sub_service_id: str,
+    ) -> tuple[PatientServiceMaster, PatientServiceSubMaster]:
+        if sub_service_id not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected sub service is not part of this billing option",
+            )
+        sub_service = allowed[sub_service_id]
+        if sub_service is None:
+            sub_service = await self.session.get(PatientServiceSubMaster, sub_service_id)
+        if not sub_service or not sub_service.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Sub service not found"
+            )
+        service = sub_service.service or await self.session.get(
+            PatientServiceMaster, sub_service.service_id
+        )
+        if not service or not service.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Parent service not found"
+            )
+        return service, sub_service
 
     @staticmethod
     def _summary_service_name(

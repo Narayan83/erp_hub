@@ -79,6 +79,8 @@ def test_purchase_bill_prints_batch_expiry_and_discounts():
     row = ctx["lines"][0]
     assert row["batch_no"] == "B42"
     assert row["expiry_date"] == "31/03/2027"
+    assert row["qty"] == 10
+    assert row["rate"] == "10.00"
     assert row["special_disc_amount"] == "2.00"
     assert row["cash_disc_percent"] == "1.00"
     assert ctx["special_discount_total"] == "2.00"
@@ -108,6 +110,49 @@ def test_purchase_bill_prints_batch_expiry_and_discounts():
     assert "Special discount" in html
 
 
+def test_purchase_bill_prints_pack_number_and_pack_rate():
+    line = SimpleNamespace(
+        item_code="PCM",
+        item_name="Paracetamol",
+        unit="STRIP",
+        schedule=None,
+        batch_no="B42",
+        expiry_date=date(2027, 3, 31),
+        nos=5,
+        factor=Decimal("10"),
+        rate=Decimal("10"),
+        quantity=50,
+        amount=Decimal("500"),
+        line_discount_percent=Decimal("0"),
+        line_discount_amount=Decimal("0"),
+        special_discount_percent=Decimal("0"),
+        special_discount_amount=Decimal("0"),
+        cash_discount_percent=Decimal("0"),
+        cash_discount_amount=Decimal("0"),
+        tax_percent=Decimal("0"),
+        tax_amount=Decimal("0"),
+        line_net=Decimal("500"),
+        is_active=True,
+    )
+    bill = SimpleNamespace(
+        bill_no="PB2",
+        bill_date=date(2026, 12, 20),
+        bill_kind="purchase",
+        invoice_no="INV2",
+        discount_amount=Decimal("0"),
+        special_discount_amount=Decimal("0"),
+        cash_discount_amount=Decimal("0"),
+        gross_amount=Decimal("500"),
+        net_amount=Decimal("500"),
+        remarks=None,
+        lines=[line],
+    )
+    row = build_pharmacy_purchase_bill_context(bill, supplier_name="ABC Pharma")["lines"][0]
+    assert row["qty"] == 5
+    assert row["rate"] == "100.00"
+    assert row["amount"] == "500.00"
+
+
 class _ItemRepo:
     async def get_by_id(self, item_id):
         return SimpleNamespace(
@@ -127,7 +172,12 @@ def _resolve(*, purchase_discounts: bool):
         cash_discount_percent=Decimal("1"),
     )
     return asyncio.run(
-        service._resolve_sale_lines([line], default_rate_field="purchase_rate", purchase_discounts=purchase_discounts)
+        service._resolve_sale_lines(
+            [line],
+            default_rate_field="purchase_rate",
+            purchase_discounts=purchase_discounts,
+            pack_pricing=purchase_discounts,
+        )
     )[0]
 
 
@@ -142,3 +192,59 @@ def test_sale_line_ignores_purchase_discounts():
     line = _resolve(purchase_discounts=False)
     assert line["special_discount_amount"] == Decimal("0.00")
     assert line["line_net"] == Decimal("95.00")
+
+
+class _FactorItemRepo:
+    async def get_by_id(self, item_id):
+        return SimpleNamespace(
+            id=item_id,
+            code="PCM",
+            is_active=True,
+            factor=Decimal("10"),
+            purchase_rate=Decimal("10"),
+            sale_rate=None,
+            mrp=None,
+        )
+
+
+def test_purchase_number_uses_master_factor_and_keeps_pack_amount():
+    service = PharmacyBillService.__new__(PharmacyBillService)
+    service.item_repo = _FactorItemRepo()
+    line = PharmacyBillLineCreate(
+        item_id="i1",
+        nos=5,
+        factor=Decimal("10"),
+        quantity=50,
+        rate=Decimal("100"),
+    )
+    resolved = asyncio.run(
+        service._resolve_sale_lines([line], default_rate_field="purchase_rate", purchase_discounts=True, pack_pricing=True)
+    )[0]
+    assert resolved["nos"] == 5
+    assert resolved["factor"] == Decimal("10")
+    assert resolved["quantity"] == 50
+    assert resolved["rate"] == Decimal("10.00")
+    assert resolved["amount"] == Decimal("500.00")
+
+
+def test_purchase_without_factor_defaults_to_one():
+    service = PharmacyBillService.__new__(PharmacyBillService)
+    service.item_repo = _ItemRepo()
+    line = PharmacyBillLineCreate(item_id="i1", nos=5, quantity=5, rate=Decimal("100"))
+    resolved = asyncio.run(
+        service._resolve_sale_lines([line], default_rate_field="purchase_rate", purchase_discounts=True, pack_pricing=True)
+    )[0]
+    assert resolved["factor"] == Decimal("1")
+    assert resolved["quantity"] == 5
+    assert resolved["rate"] == Decimal("100.00")
+    assert resolved["amount"] == Decimal("500.00")
+
+
+def test_sale_qty_uses_tablet_rate():
+    service = PharmacyBillService.__new__(PharmacyBillService)
+    service.item_repo = _FactorItemRepo()
+    line = PharmacyBillLineCreate(item_id="i1", quantity=5, rate=Decimal("10"))
+    resolved = asyncio.run(service._resolve_sale_lines([line]))[0]
+    assert resolved["quantity"] == 5
+    assert resolved["rate"] == Decimal("10")
+    assert resolved["amount"] == Decimal("50.00")

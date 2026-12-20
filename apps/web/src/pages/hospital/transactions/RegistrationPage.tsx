@@ -95,14 +95,6 @@ export function RegistrationPage() {
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
-  const [autoPopulate, setAutoPopulate] = useState(true)
-
-  useEffect(() => {
-    void api
-      .get<{ patient_id_auto_populate?: boolean }>('/hospital/hospital-profile')
-      .then((profile) => setAutoPopulate(profile.patient_id_auto_populate !== false))
-      .catch(() => setAutoPopulate(true))
-  }, [])
 
   useEffect(() => {
     void listAll<Doctor>('/hospital/doctors')
@@ -147,30 +139,28 @@ export function RegistrationPage() {
     setHint(null)
   }
 
-  function applyPatient(hit: PatientHit) {
+  async function applyPatient(hit: PatientHit) {
     const age = splitAge(hit.age)
     setSelected(hit)
     setQuery(hit.patient_no)
     setHits([])
     setHint(null)
     setError(null)
-    if (autoPopulate) {
-      setForm({
-        title: hit.title || 'Mr',
-        first_name: hit.first_name || '',
-        middle_name: hit.middle_name || '',
-        last_name: hit.last_name || '',
-        age_value: age.value,
-        age_unit: age.unit,
-        gender: hit.gender || 'M',
-        village: villageOf(hit),
-        mobile: hit.mobile || hit.phone || '',
-        accompanied_by: hit.accompanied_by || '',
-        accompanied_aadhar: hit.accompanied_aadhar || '',
-        accompanied_contact: hit.accompanied_contact || '',
-        accompanied_relation: hit.accompanied_relation || '',
-      })
-    }
+    setForm({
+      title: hit.title || 'Mr',
+      first_name: hit.first_name || '',
+      middle_name: hit.middle_name || '',
+      last_name: hit.last_name || '',
+      age_value: age.value,
+      age_unit: age.unit,
+      gender: hit.gender || 'M',
+      village: villageOf(hit),
+      mobile: hit.mobile || hit.phone || '',
+      accompanied_by: hit.accompanied_by || '',
+      accompanied_aadhar: hit.accompanied_aadhar || '',
+      accompanied_contact: hit.accompanied_contact || '',
+      accompanied_relation: hit.accompanied_relation || '',
+    })
   }
 
   function focusAfterLookup(kind: LookupKind) {
@@ -199,7 +189,7 @@ export function RegistrationPage() {
       )
       const exactHit = exact.find((row) => row.patient_no.toLowerCase() === q.toLowerCase())
       if (exactHit) {
-        applyPatient(exactHit)
+        await applyPatient(exactHit)
         return 'one'
       }
       const items = unwrapList<PatientHit>(
@@ -207,16 +197,16 @@ export function RegistrationPage() {
       )
       const byNo = items.find((row) => row.patient_no.toLowerCase() === q.toLowerCase())
       if (byNo) {
-        applyPatient(byNo)
+        await applyPatient(byNo)
         return 'one'
       }
       const byName = items.filter((row) => (row.full_name || '').toLowerCase() === q.toLowerCase())
       if (byName.length === 1) {
-        applyPatient(byName[0])
+        await applyPatient(byName[0])
         return 'one'
       }
       if (items.length === 1) {
-        applyPatient(items[0])
+        await applyPatient(items[0])
         return 'one'
       }
       setHits(items)
@@ -390,7 +380,7 @@ export function RegistrationPage() {
                   <tr
                     key={row.id}
                     onClick={() => {
-                      applyPatient(row)
+                      void applyPatient(row)
                       window.setTimeout(() => doctorRef.current?.focus(), 0)
                     }}
                     style={{ cursor: 'pointer' }}

@@ -6,7 +6,10 @@ import { openHospitalReport } from './billing/report'
 import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
 import { PatientRecordsDialog } from './medical_records/PatientRecordsViewer'
-import { readRememberedPatient } from './shared/rememberedPatient'
+import {
+  readRememberedPatientIfAutoPopulate,
+  usePatientIdAutoPopulate,
+} from './shared/patientAutoPopulate'
 import {
   BillLine,
   CatalogService,
@@ -32,9 +35,12 @@ const HOLD_KEY = 'hms_opd_bill_hold'
 
 export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   const modify = mode === 'modify'
+  const autoPopulate = usePatientIdAutoPopulate()
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
+  const [patientName, setPatientName] = useState('')
+  const [patientMobile, setPatientMobile] = useState('')
   const [recordsOpen, setRecordsOpen] = useState(false)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
@@ -135,9 +141,9 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
 
   useEffect(() => {
     if (modify || initialBillId) return
-    const remembered = readRememberedPatient()
-    if (!remembered) return
-    void selectPatient(remembered)
+    void readRememberedPatientIfAutoPopulate().then((remembered) => {
+      if (remembered) void selectPatient(remembered)
+    })
     // Fill once when the new-bill screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -173,6 +179,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
   async function selectPatient(p: Patient) {
     setPatient(p)
     setPatientNo(p.patient_no)
+    setPatientName(p.full_name || '')
+    setPatientMobile(p.mobile || p.phone || '')
     try {
       const dep = await api.get<{ balance: number | string }>('/hospital/cashbook/patient-deposit', {
         patient_id: p.id,
@@ -181,7 +189,7 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     } catch {
       setDeposit(0)
     }
-    setStatus(`Patient ${p.patient_no} — ${p.full_name}`)
+    setStatus(`Patient ${p.patient_no} selected`)
   }
 
   async function loadBill(id: string) {
@@ -204,6 +212,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     setAdjustAdvance(money(bill.adjust_advance))
     setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
     setPatientNo(bill.patient_no || '')
+    setPatientName(bill.patient_name || '')
+    setPatientMobile('')
     setLines(
       (bill.lines || []).map((l) => ({
         key: uid('line'),
@@ -298,6 +308,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
     cashFollow.current = true
     setPatient(null)
     setPatientNo('')
+    setPatientName('')
+    setPatientMobile('')
     setDeposit(0)
     setError(null)
     setStatus('Cleared')
@@ -334,6 +346,8 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
       cashFollow.current = false
       setPatient(h.patient)
       setPatientNo(h.patientNo || '')
+      setPatientName(h.patient?.full_name || '')
+      setPatientMobile(h.patient?.mobile || h.patient?.phone || '')
       setBillDate(h.billDate || todayIso())
       setVisitCategory(h.visitCategory || 'opd')
       setTokenSession(h.tokenSession || defaultSession())
@@ -460,11 +474,23 @@ export function OpdBillPage({ mode = 'create', initialBillId }: Props) {
             </div>
             <div className="hms-form-row">
               <label>Patient Name</label>
-              <input className="hms-field" readOnly value={patient?.full_name || ''} />
+              <input
+                className="hms-field"
+                readOnly={modify || autoPopulate}
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                placeholder={autoPopulate ? '' : 'Paste or type patient name'}
+              />
             </div>
             <div className="hms-form-row">
               <label>Mobile</label>
-              <input className="hms-field" readOnly value={patient?.mobile || patient?.phone || ''} />
+              <input
+                className="hms-field"
+                readOnly={modify || autoPopulate}
+                value={patientMobile}
+                onChange={(e) => setPatientMobile(e.target.value)}
+                placeholder={autoPopulate ? '' : 'Paste or type mobile'}
+              />
             </div>
             <div className="hms-form-row">
               <label>Records</label>

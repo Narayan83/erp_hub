@@ -15,6 +15,8 @@ import { BillPaperCanvas, type CanvasHandle } from './BillPaperCanvas'
 import {
   STANDARD_PAGE_LABELS,
   STANDARD_PAGE_MM,
+  isFixedSheet,
+  pageIsPlaced,
   STATIC_TEXT_PLACEHOLDERS,
   TEXT_FIELDS,
   bakeStackedPositions,
@@ -77,7 +79,7 @@ const HELP_TEXT = [
   'Shapes: line, rectangle, square, ellipse, triangle, diamond and rounded rectangle. Drag any side or corner to resize. The round handle above a shape rotates it (or use the rotate buttons for 15° steps). "Line on every detail row" repeats a line on each detail row.',
   'Free placement lets you drag any field anywhere on the page (including column headings up and down). End page when data ends trims blank paper. Push totals to bottom makes the detail area fill the page. Fit small page keeps the essential fields for quarter-page stock.',
   'Click a ribbon section title (Document, Page, Size, …) to collapse or expand that section; the arrow next to the title collapses the whole ribbon. Printing uses this computer\'s print dialog. Bills keep the old layout until you save a design here.',
-  'Page name and millimetres are under Size. Change the name, then press Enter or click the pencil to apply. Plus copies the current page with that name and size. Standard sizes (A4, A5, …) cannot be changed — use + to create a custom size.',
+  'Page name and millimetres are under Size. Change the name, then press Enter or click the pencil to apply. Plus copies the current page with that name and size. Standard sizes (A4, A5, A5 portrait, …) cannot be changed — use + to create a custom size. A5 portrait is fixed at 210 × 148 mm, the half-A4 sheet fed the same way as A4.',
   'Shift+click fields on the sheet to select several (Shift+click again to deselect one). Drag any of them or use the arrow keys to move them together; Same height / Same width copy the size of the last field clicked, and the font controls change all of them.',
   'Keyboard (click the sheet first): arrow keys move the selection (Shift moves 5 mm). On a line or shape, Shift+arrow grows or shrinks it. Ctrl+Z undo, Ctrl+C copy, Ctrl+V paste, Delete removes a selected shape. Ctrl+wheel zooms.',
 ]
@@ -260,7 +262,8 @@ export function BillTemplateDesignerPage() {
     L.page = L.page || {}
     return (L.page[fmt] = L.page[fmt] || {})
   }
-  const orientationOf = (fmt: string) => (metaOf(fmt).orientation === 'landscape' ? 'landscape' : 'portrait')
+  const orientationOf = (fmt: string) =>
+    isFixedSheet(fmt) ? 'portrait' : metaOf(fmt).orientation === 'landscape' ? 'landscape' : 'portrait'
   const paperOf = (fmt: string): [number, number] => paperMm(layoutRef.current, fmt, orientationOf(fmt))
   function readMargins(fmt: string): [number, number, number, number] {
     const meta = metaOf(fmt) as Record<string, unknown>
@@ -462,7 +465,8 @@ export function BillTemplateDesignerPage() {
 
   const loadSizeControls = (fmt: string) => {
     const [name, w, h] = pageDims(fmt)
-    const wide = !isCustom(fmt) && (layoutRef.current ? orientationOf(fmt) : 'portrait') === 'landscape'
+    const wide =
+      !isCustom(fmt) && !isFixedSheet(fmt) && (layoutRef.current ? orientationOf(fmt) : 'portrait') === 'landscape'
     setPageName(name)
     setPageW(String(wide ? h : w))
     setPageH(String(wide ? w : h))
@@ -507,13 +511,16 @@ export function BillTemplateDesignerPage() {
         setFormat(paper)
         if (isCustom(paper)) adoptSharedPage(paper, false)
         const meta = metaOf(paper)
-        if (payload.orientation === 'landscape' || payload.orientation === 'portrait') {
+        const seeded = isFixedSheet(paper) && adoptPresentLayout(paper, 'A4')
+        if (isFixedSheet(paper)) {
+          meta.orientation = 'portrait'
+        } else if (payload.orientation === 'landscape' || payload.orientation === 'portrait') {
           meta.orientation = payload.orientation
         }
         loadSizeControls(paper)
         undoRef.current = []
         setSel(null)
-        setDirty(false)
+        setDirty(seeded)
         syncCanvas(paper)
       } catch (e) {
         fail(e)
@@ -575,13 +582,34 @@ export function BillTemplateDesignerPage() {
     void loadDocument(target)
   }
 
+  /** A5 portrait starts from the layout already on screen, not a blank page. */
+  const adoptPresentLayout = (target: string, prefer: string): boolean => {
+    const L = layoutRef.current
+    if (!L || !isFixedSheet(target) || pageIsPlaced(L.formats?.[target])) return false
+    const hasVisible = (code: string) =>
+      BAND_IDS.some((band) => (L.formats?.[code]?.[band] || []).some((field) => field.visible))
+    const candidates = [prefer, L.active_format || '', 'A4', ...Object.keys(L.formats || {})].filter(
+      (code, index, all) => !!code && code !== target && all.indexOf(code) === index,
+    )
+    const source = candidates.find((code) => pageIsPlaced(L.formats?.[code])) || candidates.find(hasVisible)
+    if (!source) return false
+    L.formats[target] = deepClone(bandsOf(source))
+    const meta = deepClone(metaOf(source))
+    meta.orientation = 'portrait'
+    L.page[target] = meta
+    return true
+  }
+
   const onPage = (fmt: string) => {
     if (!layoutRef.current || busy) return
+    const seeded = adoptPresentLayout(fmt, format)
     setFormat(fmt)
     const adopted = adoptSharedPage(fmt, false)
+    if (isFixedSheet(fmt)) metaOf(fmt).orientation = 'portrait'
     loadSizeControls(fmt)
     setSel(null)
     syncCanvas(fmt)
+    if (seeded) touch()
     // A saved template is already designed. Keep it on this report without an unsaved flag.
     if (adopted) void doSave(fmt)
   }
@@ -589,7 +617,7 @@ export function BillTemplateDesignerPage() {
   const onOrientation = (value: string) => {
     if (!layoutRef.current) return
     remember()
-    metaOf(format).orientation = value === 'landscape' ? 'landscape' : 'portrait'
+    metaOf(format).orientation = isFixedSheet(format) ? 'portrait' : value === 'landscape' ? 'landscape' : 'portrait'
     loadSizeControls(format)
     const bands = bandsOf(format)
     const [w] = paperOf(format)
@@ -1328,9 +1356,9 @@ export function BillTemplateDesignerPage() {
               <select
                 className="bd-input"
                 value={orientation}
-                title="Page orientation"
+                title={isFixedSheet(format) ? 'A5 portrait stays 210 × 148 mm' : 'Page orientation'}
                 onChange={(e) => onOrientation(e.target.value)}
-                disabled={!layout}
+                disabled={!layout || isFixedSheet(format)}
               >
                 <option value="portrait">Portrait</option>
                 <option value="landscape">Landscape</option>

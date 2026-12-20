@@ -201,12 +201,17 @@ class SingleServiceOpdBillCreate(BaseModel):
     def rates_from_lines(self) -> "SingleServiceOpdBillCreate":
         if self.lines:
             ids: list[str] = []
+            seen: set[tuple[str, str]] = set()
             total = Decimal("0")
             for line in self.lines:
                 sid = str(line.service_id or "").strip()
-                if not sid or sid in ids:
+                sub_sid = str(line.sub_service_id or "").strip()
+                key = (sid, sub_sid)
+                if not sid or key in seen:
                     continue
-                ids.append(sid)
+                seen.add(key)
+                if sid not in ids:
+                    ids.append(sid)
                 total += line.rate
             if not ids:
                 raise ValueError("Select at least one service")
@@ -242,13 +247,18 @@ class SingleServiceOpdBillUpdate(BaseModel):
         if not self.lines:
             return self
         ids: list[str] = []
+        seen: set[tuple[str, str]] = set()
         total = Decimal("0")
         kept: list[SingleServiceOpdBillLineWrite] = []
         for line in self.lines:
             sid = str(line.service_id or "").strip()
-            if not sid or sid in ids:
+            sub_sid = str(line.sub_service_id or "").strip()
+            key = (sid, sub_sid)
+            if not sid or key in seen:
                 continue
-            ids.append(sid)
+            seen.add(key)
+            if sid not in ids:
+                ids.append(sid)
             total += line.rate
             kept.append(line)
         if not ids:

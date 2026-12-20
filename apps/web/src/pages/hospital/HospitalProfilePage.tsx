@@ -334,8 +334,8 @@ export function HospitalProfilePage() {
           <span>
             Patient ID auto-populate
             <div className="hint">
-              On by default. When checked, patient details auto-fill when patient ID is entered.
-              When unchecked, user must manually enter or paste patient ID and name.
+              On by default. When checked, the last created patient is copied into billing forms.
+              When unchecked, forms start blank. Enter the patient ID and press Enter to load the name.
             </div>
           </span>
         </label>

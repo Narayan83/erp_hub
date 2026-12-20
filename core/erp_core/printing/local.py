@@ -658,9 +658,9 @@ if ($hMm -gt 0) {
   $h = [int][Math]::Max(80, ($crop.Height / [double]$crop.Width) * $w)
 }
 # The preview image is already the final page. $PaperW/$PaperH is the driver
-# sheet chosen for it. A 210x148 preview uses the 210-wide sheet (A4) and is
-# drawn across that full width at the top. Landscape is only set when the
-# preview is a stock page stored the other way, such as A4 landscape.
+# sheet chosen for it. Windows stores paper portrait (short side as width).
+# A wide preview such as 210 x 148 uses that portrait sheet with Landscape on,
+# so the printed page stays 210 mm wide and 148 mm tall.
 function Find-PaperBySize($printerSettings, $wantW, $wantH) {
   foreach ($paper in $printerSettings.PaperSizes) {
     if ([Math]::Abs([int]$paper.Width - $wantW) -le 8 -and [Math]::Abs([int]$paper.Height - $wantH) -le 8) {
@@ -733,6 +733,17 @@ public class ErpPreviewForm {
   $sizeH = [int][Math]::Round([double]$heightMm * 1000)
   [void][ErpPreviewForm]::AddPreviewForm($printerName, $formName, $sizeW, $sizeH)
 }
+$useLandscape = ($Landscape -eq '1' -or $Landscape -eq 'true')
+$formWmm = [double]$WidthMm
+$formHmm = $hMm
+$wantPaperW = $w
+$wantPaperH = $h
+if ($useLandscape -and $hMm -gt 0) {
+  $formWmm = $hMm
+  $formHmm = [double]$WidthMm
+  $wantPaperW = $h
+  $wantPaperH = $w
+}
 $targetW = 0
 $targetH = 0
 try { $targetW = [int]$PaperW } catch { $targetW = 0 }
@@ -742,7 +753,7 @@ if ($targetW -gt 0 -and $targetH -gt 0) {
   $matchedPaper = Find-PaperBySize $settings $targetW $targetH
 }
 if ($null -eq $matchedPaper -and $hMm -gt 0) {
-  try { Register-PreviewForm $Printer $WidthMm $hMm } catch { }
+  try { Register-PreviewForm $Printer $formWmm $formHmm } catch { }
   $settings = New-Object System.Drawing.Printing.PrinterSettings
   $settings.PrinterName = $Printer
   if (-not $settings.IsValid) { throw "Printer is not valid: $Printer" }
@@ -750,14 +761,13 @@ if ($null -eq $matchedPaper -and $hMm -gt 0) {
   $doc.PrinterSettings = $settings
   $doc.DefaultPageSettings = $settings.DefaultPageSettings.Clone()
   $doc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins 0, 0, 0, 0
-  $matchedPaper = Find-PaperBySize $settings $w $h
+  $matchedPaper = Find-PaperBySize $settings $wantPaperW $wantPaperH
 }
-$useLandscape = ($Landscape -eq '1' -or $Landscape -eq 'true')
 $doc.DefaultPageSettings.Landscape = $false
 if ($null -ne $matchedPaper) {
   $doc.DefaultPageSettings.PaperSize = $matchedPaper
 } else {
-  $doc.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize "ERP Preview", $w, $h
+  $doc.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize "ERP Preview", $wantPaperW, $wantPaperH
 }
 $doc.DefaultPageSettings.Landscape = $useLandscape
 $script:pw = $w
@@ -1512,10 +1522,11 @@ def choose_preview_paper(
     """Choose the driver sheet that prints the preview at its real size.
 
     ``papers`` are ``(name, width, height)`` in hundredths of an inch, the way
-    Windows lists them. A stock page (A4, A5, ...) that matches exactly uses the
-    driver paper. Any custom designer page size (for example 210 × 148 mm) uses
-    custom paper dimensions so the printer is not switched to A4 or another
-    stock sheet just because its width happens to match.
+    Windows lists them. Windows stores paper in portrait (width shorter than
+    height). A page that is already taller than it is wide uses that sheet
+    directly. A wide page such as 210 × 148 mm uses the matching portrait sheet
+    (A5, 148 × 210) with Landscape on, so the printer feeds 210 mm across and
+    148 mm down — the same sheet the preview shows.
     """
     want_w = _hundredths_mm(width_mm)
     want_h = _hundredths_mm(height_mm)
@@ -1524,12 +1535,39 @@ def choose_preview_paper(
     def close(left: int, right: int) -> bool:
         return abs(int(left) - int(right)) <= tol
 
-    exact: list[tuple[int, str, int, int]] = []
-    for name, paper_w, paper_h in papers:
-        if close(paper_w, want_w) and close(paper_h, want_h):
-            exact.append((abs(paper_w - want_w) + abs(paper_h - want_h), name, paper_w, paper_h))
-    if exact:
-        _, _name, paper_w, paper_h = min(exact)
+    def best_match(match_w: int, match_h: int) -> tuple[int, int] | None:
+        exact: list[tuple[int, int, int]] = []
+        for _name, paper_w, paper_h in papers:
+            if close(paper_w, match_w) and close(paper_h, match_h):
+                exact.append((abs(paper_w - match_w) + abs(paper_h - match_h), paper_w, paper_h))
+        if not exact:
+            return None
+        _, paper_w, paper_h = min(exact)
+        return paper_w, paper_h
+
+    wide = float(width_mm) > float(height_mm) + 1.0
+    if wide:
+        matched = best_match(want_h, want_w)
+        if matched:
+            paper_w, paper_h = matched
+            return {
+                "paper_w": paper_w,
+                "paper_h": paper_h,
+                "landscape": True,
+                "draw_top": False,
+                "custom": False,
+            }
+        return {
+            "paper_w": want_h,
+            "paper_h": want_w,
+            "landscape": True,
+            "draw_top": False,
+            "custom": True,
+        }
+
+    matched = best_match(want_w, want_h)
+    if matched:
+        paper_w, paper_h = matched
         return {
             "paper_w": paper_w,
             "paper_h": paper_h,
@@ -1556,8 +1594,8 @@ def print_html_document(
 ) -> dict:
     """Print the preview page at the size and direction shown on screen.
 
-    The designed sheet is already in the HTML. A 210 mm wide preview is printed
-    across the full 210 mm width. It is not turned onto a short-edge feed.
+    The designed sheet is already in the HTML. A 210 × 148 mm preview prints
+    210 mm wide and 148 mm tall, matching the half-A4 sheet in the printer.
     """
     if sys.platform != "win32":
         raise RuntimeError("Direct print is only available on Windows")

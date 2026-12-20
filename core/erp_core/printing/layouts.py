@@ -17,10 +17,19 @@ KIND_BILL = "bill"
 STANDARD_PAGES: dict[str, tuple[str, float, float]] = {
     "A4": ("A4", 210.0, 297.0),
     "A5": ("A5", 148.0, 210.0),
+    # Half A4 fed the same way as A4: 210 mm wide, 148 mm tall. Size stays fixed.
+    "A5_PORTRAIT": ("A5 portrait", 210.0, 148.0),
     "A6": ("A6", 105.0, 148.0),
     "LETTER": ("Letter", 215.9, 279.4),
     "LEGAL": ("Legal", 215.9, 355.6),
 }
+
+# These sheets already store the millimetres that print. Landscape must not swap them.
+FIXED_SHEET_PAGES = frozenset({"A5_PORTRAIT"})
+
+
+def is_fixed_sheet(fmt: str | None) -> bool:
+    return str(fmt or "").strip().upper() in FIXED_SHEET_PAGES
 
 DOCUMENT_NAMES: dict[str, str] = {
     "OPD_BILL": "OPD Bill",
@@ -841,7 +850,13 @@ def default_document_layout(code: str) -> dict[str, Any]:
         "formats": _empty_formats(code_u),
         "custom_pages": {},
         "page": {
-            fmt: {"orientation": "landscape" if code_u in _LANDSCAPE_CODES else "portrait"}
+            fmt: {
+                "orientation": (
+                    "portrait"
+                    if is_fixed_sheet(fmt)
+                    else ("landscape" if code_u in _LANDSCAPE_CODES else "portrait")
+                )
+            }
             for fmt in STANDARD_PAGES
         },
     }
@@ -1136,11 +1151,16 @@ def normalize_layout(code: str, raw: Any) -> dict[str, Any]:
     page_meta: dict[str, dict[str, Any]] = {}
     keys = list(STANDARD_PAGES.keys()) + list(custom_pages.keys())
     for fmt in keys:
-        saved = formats_in.get(fmt) if isinstance(formats_in.get(fmt), dict) else {}
-        formats[fmt] = {band: _merge_band(code_u, band, saved.get(band)) for band in BANDS}
+        saved = formats_in.get(fmt) if isinstance(formats_in.get(fmt), dict) else None
+        # A page that was never saved must keep the normal visible fields.
+        # Merging a missing page hides every field, which draws a blank sheet.
+        if saved is None:
+            formats[fmt] = {band: _default_band(code_u, band) for band in BANDS}
+        else:
+            formats[fmt] = {band: _merge_band(code_u, band, saved.get(band)) for band in BANDS}
         meta = page_meta_in.get(fmt) if isinstance(page_meta_in.get(fmt), dict) else {}
         orientation = "portrait"
-        if str(meta.get("orientation") or "").lower() == "landscape":
+        if str(meta.get("orientation") or "").lower() == "landscape" and not is_fixed_sheet(fmt):
             orientation = "landscape"
 
         def _margin(key: str) -> float:

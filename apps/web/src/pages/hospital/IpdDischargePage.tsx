@@ -5,7 +5,10 @@ import { listAll } from './billing/paged'
 import { openHospitalReport } from './billing/report'
 import { ResizableBillSplit, ResizableScrollTable } from './billing/ResizableScrollTable'
 import { ServiceSearchField } from './billing/ServiceSearchField'
-import { readRememberedPatient } from './shared/rememberedPatient'
+import {
+  readRememberedPatientIfAutoPopulate,
+  usePatientIdAutoPopulate,
+} from './shared/patientAutoPopulate'
 import {
   Admission,
   BillLine,
@@ -32,9 +35,11 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   const admissionFromQuery = params.get('admission_id')
   const billFromQuery = params.get('bill_id')
   const editing = modify || Boolean(billFromQuery)
+  const autoPopulate = usePatientIdAutoPopulate()
 
   const [patient, setPatient] = useState<Patient | null>(null)
   const [patientNo, setPatientNo] = useState('')
+  const [patientName, setPatientName] = useState('')
   const [admission, setAdmission] = useState<Admission | null>(null)
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [wards, setWards] = useState<Ward[]>([])
@@ -169,9 +174,9 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
 
   useEffect(() => {
     if (editing || admissionFromQuery) return
-    const remembered = readRememberedPatient()
-    if (!remembered) return
-    void findPatient(remembered.patient_no)
+    void readRememberedPatientIfAutoPopulate().then((remembered) => {
+      if (remembered) void findPatient(remembered.patient_no)
+    })
     // Fill once when a new discharge bill opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -179,19 +184,22 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
   async function findPatient(query?: string) {
     const q = (query ?? patientNo).trim()
     if (!q) return
+    setError(null)
     const exact = await api.get<Page<Patient>>('/hospital/patients/search', {
       patient_no: q,
       page: 1,
       page_size: 5,
       active_only: true,
     })
-    const hit = exact.items?.[0]
+    const hit =
+      exact.items?.find((p) => p.patient_no.toLowerCase() === q.toLowerCase()) || exact.items?.[0]
     if (!hit) {
       setError('Patient not found')
       return
     }
     setPatient(hit)
     setPatientNo(hit.patient_no)
+    setPatientName(hit.full_name || '')
     await refreshDeposit(hit.id)
     try {
       const admitted = await api.get<Admission[]>('/hospital/ipd-admissions', {
@@ -209,6 +217,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     setAdmission(adm)
     setPatient({ id: adm.patient_id, patient_no: adm.patient_no || '', full_name: adm.patient_name || '' })
     setPatientNo(adm.patient_no || '')
+    setPatientName(adm.patient_name || '')
     setDoctorId(adm.doctor_id || '')
     setWardId(adm.ward_id || '')
     setBedNo(adm.bed_no || '')
@@ -227,6 +236,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     setBillNo(bill.bill_no)
     setPatient({ id: bill.patient_id, patient_no: bill.patient_no || '', full_name: bill.patient_name || '' })
     setPatientNo(bill.patient_no || '')
+    setPatientName(bill.patient_name || '')
     setDoctorId(bill.doctor_id || '')
     setWardId(bill.ward_id || '')
     setBedNo(bill.bed_no || '')
@@ -306,6 +316,7 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
     cashFollow.current = true
     setPatient(null)
     setPatientNo('')
+    setPatientName('')
     setAdmission(null)
     setBillId(null)
     setBillNo('')
@@ -446,7 +457,13 @@ export function IpdDischargePage({ mode = 'create', initialBillId }: Props) {
             </div>
             <div className="hms-form-row">
               <label>Patient Name</label>
-              <input className="hms-field" readOnly value={patient?.full_name || ''} />
+              <input
+                className="hms-field"
+                readOnly={modify || autoPopulate}
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                placeholder={autoPopulate ? '' : 'Paste or type patient name'}
+              />
             </div>
             <div className="hms-form-row">
               <label>Admission No</label>

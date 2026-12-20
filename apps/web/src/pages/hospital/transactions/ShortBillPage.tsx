@@ -4,7 +4,6 @@ import '../billing/hms-master.css'
 import { openHospitalReport } from '../billing/report'
 import { Banner, Box, FieldWrap, FoundPatient, PatientFind } from '../shared/hmsKit'
 import { errMsg, fmtMoney, todayIso, unwrapList } from '../shared/hmsShared'
-
 type Props = { menuCode: string; title?: string }
 type BillType = {
   id: string

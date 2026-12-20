@@ -4,7 +4,7 @@ import '../billing/hms-master.css'
 import { openHospitalReport } from '../billing/report'
 import { PatientRecordsDialog } from '../medical_records/PatientRecordsViewer'
 import { Banner, Box, FieldWrap, FoundPatient, PatientFind } from '../shared/hmsKit'
-import { readRememberedPatient } from '../shared/rememberedPatient'
+import { readRememberedPatientIfAutoPopulate } from '../shared/patientAutoPopulate'
 import { errMsg, fmtMoney, todayIso, unwrapList } from '../shared/hmsShared'
 
 type Props = { menuCode: string; title?: string }
@@ -193,7 +193,7 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
         setDoctors(doctorRows)
         setModes(pm)
         resetForm(o, pm)
-        const remembered = readRememberedPatient()
+        const remembered = await readRememberedPatientIfAutoPopulate()
         if (remembered) {
           setPatientName(remembered.full_name)
           if (o.use_patient_id) setPatient(remembered)
@@ -512,18 +512,32 @@ export function SingleServiceOpdBillPage({ menuCode, title }: Props) {
                 <input className="hms-field" type="date" required value={billDate} onChange={(e) => setBillDate(e.target.value)} />
               </FieldWrap>
             </div>
-            <PatientFind
-              selected={patient}
-              onSelect={(p) => {
-                setPatient(p)
-                setPatientName(p.full_name)
-              }}
-              onClear={() => {
-                setPatient(null)
-                setPatientName('')
-              }}
-              label={option?.use_patient_id ? 'Patient Id' : 'Patient Name'}
-            />
+            {option?.use_patient_id ? (
+              <PatientFind
+                selected={patient}
+                onSelect={(p) => {
+                  setPatient(p)
+                  setPatientName(p.full_name)
+                }}
+                onClear={() => {
+                  setPatient(null)
+                  setPatientName('')
+                }}
+                label="Patient Id"
+              />
+            ) : (
+              <div className="hms-toolbar" style={{ marginBottom: 4 }}>
+                <label>Patient Name</label>
+                <input
+                  className="hms-field"
+                  style={{ width: 220 }}
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
+                  placeholder="Type patient name"
+                  autoComplete="off"
+                />
+              </div>
+            )}
             <div className="hms-actions">
               <button className="hms-btn" type="button" onClick={() => setRecordsOpen(true)}>
                 Patient Records
