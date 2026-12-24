@@ -136,7 +136,14 @@ export function PatientFind({
   const req = useRef(0)
 
   useEffect(() => {
-    if (!selected?.id) return
+    if (!selected?.id) {
+      setQ('')
+      setHits([])
+      setOpen(false)
+      setErr(null)
+      setBusy(false)
+      return
+    }
     setQ(selected.patient_no || '')
     setHits([])
     setOpen(false)

@@ -297,6 +297,8 @@ async def stock_batches_for_item(session: AsyncSession, item_id: str) -> list[di
             PharmacyPurchaseBillLine.expiry_date,
             signed_qty,
             PharmacyPurchaseBillLine.rate,
+            PharmacyPurchaseBillLine.mrp,
+            PharmacyPurchaseBillLine.factor,
             PharmacyPurchaseBill.bill_date,
         )
         .join(PharmacyPurchaseBill, PharmacyPurchaseBillLine.bill_id == PharmacyPurchaseBill.id)
@@ -306,7 +308,7 @@ async def stock_batches_for_item(session: AsyncSession, item_id: str) -> list[di
         )
     )
     buckets: dict[str, dict] = {}
-    for batch_no, expiry, qty, rate, bill_date in purchased.all():
+    for batch_no, expiry, qty, rate, mrp, factor, bill_date in purchased.all():
         key = (batch_no or "").strip()
         bucket = buckets.get(key)
         if bucket is None:
@@ -315,6 +317,8 @@ async def stock_batches_for_item(session: AsyncSession, item_id: str) -> list[di
                 "expiry_date": expiry,
                 "stock_qty": 0,
                 "purchase_rate": rate,
+                "mrp": mrp,
+                "factor": factor,
                 "bill_date": bill_date,
             }
             buckets[key] = bucket
@@ -323,6 +327,8 @@ async def stock_batches_for_item(session: AsyncSession, item_id: str) -> list[di
             bucket["expiry_date"] = expiry
         if bill_date is not None and (bucket["bill_date"] is None or bill_date >= bucket["bill_date"]):
             bucket["purchase_rate"] = rate
+            bucket["mrp"] = mrp
+            bucket["factor"] = factor
             bucket["bill_date"] = bill_date
 
     signed_sold_qty = func.sum(
@@ -388,6 +394,8 @@ async def returnable_sale_batches_for_item(session: AsyncSession, item_id: str) 
             func.max(PharmacySaleBillLine.expiry_date),
             func.coalesce(signed_qty, 0).label("returnable_qty"),
             func.max(PharmacySaleBillLine.rate),
+            func.max(PharmacySaleBillLine.mrp),
+            func.max(PharmacySaleBillLine.factor),
         )
         .join(PharmacySaleBill, PharmacySaleBillLine.bill_id == PharmacySaleBill.id)
         .where(
@@ -403,6 +411,8 @@ async def returnable_sale_batches_for_item(session: AsyncSession, item_id: str) 
             "expiry_date": row[1],
             "stock_qty": int(row[2]),
             "rate": row[3],
+            "mrp": row[4],
+            "factor": row[5],
         }
         for row in result.all()
     ]

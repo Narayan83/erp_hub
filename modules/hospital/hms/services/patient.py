@@ -3,6 +3,7 @@ import math
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from modules.hospital.hms.repositories.hospital_profile import HospitalProfileRepository
 from modules.hospital.hms.repositories.hospital_section import HospitalSectionRepository
 from modules.hospital.hms.repositories.patient import PatientRepository
 from modules.hospital.hms.schemas.common import PaginatedResponse
@@ -106,6 +107,11 @@ class PatientService:
         return await self.number_svc.preview_next(hospital_section_id=hospital_section_id)
 
     async def create_patient(self, data: PatientCreate) -> PatientRead:
+        profile = await HospitalProfileRepository(self.session).get_or_create_default()
+        if not profile.patient_name_optional and not (data.first_name or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Patient name is required"
+            )
         patient_no = await self.number_svc.generate_next(
             hospital_section_id=data.hospital_section_id
         )

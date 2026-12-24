@@ -247,6 +247,27 @@
   border-color: #b91c1c;
   color: #fff;
 }
+.hms-delete-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--erp-radius, 4px);
+  background: transparent;
+  color: #dc2626;
+  cursor: pointer;
+}
+.hms-delete-icon-btn:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.hms-delete-icon-btn:focus-visible {
+  outline: 2px solid #ef4444;
+  outline-offset: 2px;
+}
 .hms-grid {
   display: grid;
   gap: 6px 10px;

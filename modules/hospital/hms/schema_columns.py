@@ -10,17 +10,14 @@ DECLARE
   parties_schema text;
   missing bigint;
 BEGIN
-  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  FOR sch IN
+    SELECT DISTINCT table_schema FROM information_schema.tables
+    WHERE table_name = 'single_service_opd_options'
   LOOP
-    IF EXISTS (
-      SELECT 1 FROM information_schema.tables
-      WHERE table_schema = sch AND table_name = 'single_service_opd_options'
-    ) THEN
-      EXECUTE format(
-        'ALTER TABLE %I.single_service_opd_options ADD COLUMN IF NOT EXISTS services_start_unselected BOOLEAN NOT NULL DEFAULT FALSE',
-        sch
-      );
-    END IF;
+    EXECUTE format(
+      'ALTER TABLE %I.single_service_opd_options ADD COLUMN IF NOT EXISTS services_start_unselected BOOLEAN NOT NULL DEFAULT FALSE',
+      sch
+    );
   END LOOP;
 
   SELECT table_schema INTO parties_schema
@@ -418,15 +415,14 @@ DECLARE
   has_options boolean;
   has_bill_lines boolean;
 BEGIN
-  FOREACH sch IN ARRAY ARRAY['public', 'hospital'] LOOP
+  FOR sch IN
+    SELECT DISTINCT table_schema FROM information_schema.tables
+    WHERE table_name = 'patient_service_masters'
+  LOOP
     SELECT EXISTS (
       SELECT 1 FROM information_schema.tables
-      WHERE table_schema = sch AND table_name = 'patient_service_masters'
+      WHERE table_schema = sch AND table_name = 'patient_service_sub_masters'
     ) INTO has_services;
-
-    IF NOT has_services THEN
-      CONTINUE;
-    END IF;
 
     EXECUTE format($f$
       CREATE TABLE IF NOT EXISTS %I.patient_service_sub_masters (
@@ -526,12 +522,41 @@ BEGIN
 END $$;
 """
 
+_PATIENT_NAME_OPTIONAL_SQL = """
+DO $$
+DECLARE
+  sch text;
+BEGIN
+  FOREACH sch IN ARRAY ARRAY['public', 'hospital']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'hospital_profile'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I.hospital_profile ADD COLUMN IF NOT EXISTS patient_name_optional BOOLEAN NOT NULL DEFAULT FALSE',
+        sch
+      );
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = sch AND table_name = 'patients'
+    ) THEN
+      EXECUTE format('ALTER TABLE %I.patients ALTER COLUMN first_name DROP NOT NULL', sch);
+      EXECUTE format('ALTER TABLE %I.patients ALTER COLUMN gender DROP NOT NULL', sch);
+    END IF;
+  END LOOP;
+END $$;
+"""
+
 
 async def ensure_hospital_columns(conn: AsyncConnection) -> None:
     await conn.execute(text(_SQL))
     await conn.execute(text(_GUARDIAN_SQL))
     await conn.execute(text(_PATHOLOGY_WALKIN_SQL))
     await conn.execute(text(_PATIENT_ID_AUTO_POPULATE_SQL))
+    await conn.execute(text(_PATIENT_NAME_OPTIONAL_SQL))
     await conn.execute(text(_PATIENT_DOCUMENT_SQL))
     await conn.execute(text(_PHARMACY_PURCHASE_DISCOUNT_SQL))
     await conn.execute(text(_PHARMACY_NEW_COLUMNS_SQL))

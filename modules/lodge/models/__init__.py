@@ -256,6 +256,21 @@ class FoodBill(Base, TimestampMixin):
     stay: Mapped["Stay"] = relationship("Stay", back_populates="food_bills")
 
 
+class Product(Base, TimestampMixin):
+    """Sellable / billable item (minibar, food, amenity, service)."""
+
+    __tablename__ = "products"
+
+    id: Mapped[str] = _pk()
+    code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
+    hsn_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    rate: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    gst_percent: Mapped[float] = mapped_column(Numeric(6, 2), default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class PartyHall(Base, TimestampMixin):
     __tablename__ = "party_halls"
 
@@ -384,6 +399,7 @@ __all__ = [
     "FoodBill",
     "PartyHall",
     "PartyHallBooking",
+    "Product",
     "RoomBooking",
     "RoomBookingRoom",
     "RoomBookingAdvance",

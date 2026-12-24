@@ -29,6 +29,7 @@ import {
   GstSlabSettingsPage,
   LodgeSettingsPage,
   PartyHallMasterPage,
+  ProductMasterPage,
   RoomMasterPage,
   RoomTypeMasterPage,
 } from './pages/LodgeMastersPage'
@@ -74,6 +75,8 @@ export function renderLodgeMenuPage(raw: string): ReactNode | null {
       return <RoomMasterPage />
     case 'party_hall_master':
       return <PartyHallMasterPage />
+    case 'product_master':
+      return <ProductMasterPage />
     case 'gst_slab_settings':
       return <GstSlabSettingsPage />
     case 'lodge_settings':

@@ -7,7 +7,10 @@ from types import SimpleNamespace
 
 from erp_core.printing.layouts import normalize_layout
 from erp_core.printing.renderer import render_bill_html
-from modules.hospital.hms.reports.bill_context import build_pharmacy_purchase_bill_context
+from modules.hospital.hms.reports.bill_context import (
+    build_pharmacy_purchase_bill_context,
+    build_pharmacy_sale_bill_context,
+)
 from modules.hospital.hms.schemas.pharmacy import PharmacyBillLineCreate
 from modules.hospital.hms.services.pharmacy_bills import PharmacyBillService
 
@@ -166,6 +169,7 @@ def _resolve(*, purchase_discounts: bool):
     line = PharmacyBillLineCreate(
         item_id="i1",
         quantity=10,
+        mrp=Decimal("10"),
         rate=Decimal("10"),
         line_discount_percent=Decimal("5"),
         special_discount_percent=Decimal("2"),
@@ -216,6 +220,7 @@ def test_purchase_number_uses_master_factor_and_keeps_pack_amount():
         factor=Decimal("10"),
         quantity=50,
         rate=Decimal("100"),
+        mrp=Decimal("100"),
     )
     resolved = asyncio.run(
         service._resolve_sale_lines([line], default_rate_field="purchase_rate", purchase_discounts=True, pack_pricing=True)
@@ -224,7 +229,9 @@ def test_purchase_number_uses_master_factor_and_keeps_pack_amount():
     assert resolved["factor"] == Decimal("10")
     assert resolved["quantity"] == 50
     assert resolved["rate"] == Decimal("10.00")
+    assert resolved["mrp"] == Decimal("100")
     assert resolved["amount"] == Decimal("500.00")
+    assert PharmacyBillService._unit_mrp(resolved["mrp"], resolved["factor"]) == Decimal("10.00")
 
 
 def test_purchase_without_factor_defaults_to_one():
@@ -240,11 +247,60 @@ def test_purchase_without_factor_defaults_to_one():
     assert resolved["amount"] == Decimal("500.00")
 
 
-def test_sale_qty_uses_tablet_rate():
+def test_sale_qty_uses_tablet_mrp():
     service = PharmacyBillService.__new__(PharmacyBillService)
     service.item_repo = _FactorItemRepo()
-    line = PharmacyBillLineCreate(item_id="i1", quantity=5, rate=Decimal("10"))
+    line = PharmacyBillLineCreate(item_id="i1", quantity=5, mrp=Decimal("10"), rate=Decimal("99"))
     resolved = asyncio.run(service._resolve_sale_lines([line]))[0]
     assert resolved["quantity"] == 5
+    assert resolved["mrp"] == Decimal("10")
     assert resolved["rate"] == Decimal("10")
     assert resolved["amount"] == Decimal("50.00")
+
+
+def test_purchase_pack_mrp_converts_to_tablet_mrp():
+    assert PharmacyBillService._unit_mrp(Decimal("100"), Decimal("10")) == Decimal("10.00")
+    assert PharmacyBillService._unit_mrp(Decimal("100"), Decimal("1")) == Decimal("100.00")
+
+
+def test_sale_bill_prints_tablet_mrp():
+    line = SimpleNamespace(
+        item_code="PCM",
+        item_name="Paracetamol",
+        unit="TAB",
+        schedule=None,
+        batch_no="B42",
+        expiry_date=date(2027, 3, 31),
+        mrp=Decimal("10"),
+        rate=Decimal("10"),
+        quantity=5,
+        amount=Decimal("50"),
+        line_discount_percent=Decimal("0"),
+        line_discount_amount=Decimal("0"),
+        tax_percent=Decimal("0"),
+        tax_amount=Decimal("0"),
+        line_net=Decimal("50"),
+        is_active=True,
+    )
+    bill = SimpleNamespace(
+        bill_no="SB1",
+        bill_date=date(2026, 12, 23),
+        bill_kind="sale",
+        patient_name="Walk-in",
+        doctor_name=None,
+        is_cash=True,
+        scheme=None,
+        discount_amount=Decimal("0"),
+        gross_amount=Decimal("50"),
+        net_amount=Decimal("50"),
+        remarks=None,
+        lines=[line],
+    )
+    row = build_pharmacy_sale_bill_context(bill)["lines"][0]
+    assert row["mrp"] == "10.00"
+    assert row["qty"] == 5
+    assert row["amount"] == "50.00"
+    layout = normalize_layout("PHARMACY_SALE_BILL", None)
+    visible = [field["id"] for field in layout["formats"]["A4"]["columns"] if field.get("visible")]
+    assert "mrp" in visible
+    assert "rate" not in visible

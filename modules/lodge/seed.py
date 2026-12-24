@@ -10,6 +10,7 @@ from modules.lodge.models import (
     GstSlab,
     LodgeSettings,
     PartyHall,
+    Product,
     RoomType,
 )
 
@@ -66,5 +67,20 @@ async def seed_lodge_domain(session: AsyncSession) -> None:
         ).scalar_one_or_none()
         if not exists:
             session.add(PartyHall(**h))
+
+    # Default sellable products
+    products = [
+        {"code": "MINI001", "name": "Mineral Water 1L", "hsn_code": "2201", "rate": 20, "gst_percent": 12, "sort_order": 1},
+        {"code": "MINI002", "name": "Soft Drink", "hsn_code": "2202", "rate": 40, "gst_percent": 18, "sort_order": 2},
+        {"code": "MINI003", "name": "Packaged Snacks", "hsn_code": "2106", "rate": 60, "gst_percent": 18, "sort_order": 3},
+        {"code": "AMEN001", "name": "Toothbrush + Paste", "hsn_code": "3307", "rate": 30, "gst_percent": 18, "sort_order": 4},
+        {"code": "AMEN002", "name": "Laundry Bag", "hsn_code": "6307", "rate": 100, "gst_percent": 12, "sort_order": 5},
+    ]
+    for p in products:
+        exists = (
+            await session.execute(select(Product).where(Product.code == p["code"]))
+        ).scalar_one_or_none()
+        if not exists:
+            session.add(Product(**p))
 
     await session.flush()

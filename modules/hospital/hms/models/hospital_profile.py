@@ -52,3 +52,4 @@ class HospitalProfile(Base, TimestampMixin):
     last_backup_status: Mapped[str | None] = mapped_column(String(500), nullable=True)
     last_backup_file: Mapped[str | None] = mapped_column(String(500), nullable=True)
     patient_id_auto_populate: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    patient_name_optional: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

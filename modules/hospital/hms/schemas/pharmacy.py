@@ -288,6 +288,8 @@ class PharmacyBatchStock(BaseModel):
     expiry_date: date | None = None
     stock_qty: int
     rate: Decimal | None = None
+    mrp: Decimal | None = None
+    factor: Decimal | None = None
 
 
 class PharmacyMedicineSearchResult(BaseModel):

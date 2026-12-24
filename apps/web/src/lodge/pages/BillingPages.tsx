@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 
 type Stay = {
@@ -904,6 +905,9 @@ export function PartyHallBillingPage() {
 }
 
 export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'direct' | 'modify' }) {
+  const [searchParams] = useSearchParams()
+  const preselectedStayId = searchParams.get('stay') || ''
+  const preselectedStayLoaded = useRef(false)
   const [stays, setStays] = useState<Stay[]>([])
   const [rooms, setRooms] = useState<RoomOpt[]>([])
   const [stayId, setStayId] = useState('')
@@ -933,6 +937,8 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
   const [bedRoomId, setBedRoomId] = useState('')
   const [gstMode, setGstMode] = useState<'cgst_sgst' | 'igst'>('cgst_sgst')
   const [checkoutRoomIds, setCheckoutRoomIds] = useState<Record<string, boolean>>({})
+  const [showDetails, setShowDetails] = useState(false)
+  const [roomDetailsCollapsed, setRoomDetailsCollapsed] = useState(true)
 
   const isDirect = mode === 'direct'
   const isModify = mode === 'modify'
@@ -967,6 +973,20 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
       setError(err instanceof ApiError ? err.message : 'Failed')
     }
   }
+
+  useEffect(() => {
+    if (
+      preselectedStayLoaded.current ||
+      isDirect ||
+      isModify ||
+      !preselectedStayId ||
+      !stays.some((stay) => stay.id === preselectedStayId)
+    ) {
+      return
+    }
+    preselectedStayLoaded.current = true
+    void loadPreview(preselectedStayId)
+  }, [isDirect, isModify, preselectedStayId, stays])
 
   const searchBills = async () => {
     setError('')
@@ -1364,101 +1384,186 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
               <span>Address</span>
               <textarea
                 className="input input-sm fb-address"
-                rows={2}
+                rows={1}
                 value={guestAddress}
                 onChange={(e) => setGuestAddress(e.target.value)}
               />
             </label>
           </div>
 
-          <p className="ci-hint mb-2">
-            Tariff and dates are saved when you Finalize bill (or Save modifications). Tick rooms and use
-            "Check out selected rooms" to vacate some rooms now without billing — remaining rooms stay occupied.
-          </p>
-          <div className="table-wrap fb-grid-wrap">
-            <table className="table tally-grid">
-              <thead>
-                <tr>
-                  <th>Out</th>
-                  <th>Room</th>
-                  <th>From</th>
-                  <th>To</th>
-                  <th>Nights</th>
-                  <th>Tariff{preview.gst_inclusive !== false ? ' (incl.)' : ''}</th>
-                  <th>Taxable</th>
-                  <th>GST%</th>
-                  <th>GST</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.room_lines.map((l, i) => {
-                  const sid = l.stay_room_id || l.id
-                  const active = l.is_active !== false
-                  return (
-                    <tr key={sid || i}>
-                      <td>
-                        {sid && active && !preview.final_bill_done ? (
+          <div className="ci-hint mb-2 d-flex align-items-start gap-2">
+            <span
+              onClick={() => setShowDetails((p) => !p)}
+              className="cursor-pointer text-muted"
+              title={showDetails ? 'Hide details' : 'Show details'}
+              style={{ fontSize: '12px', lineHeight: 1, userSelect: 'none' }}
+            >
+              {showDetails ? '▾' : '▸'}
+            </span>
+            {showDetails && (
+              <span>
+                Tariff and dates are saved when you Finalize bill (or Save modifications). Tick rooms and use{" "}
+                "Check out selected rooms" to vacate some rooms now without billing — remaining rooms stay occupied.
+              </span>
+            )}
+          </div>
+          <div className="rd-section">
+            <div
+              className="rd-header"
+              onClick={() => setRoomDetailsCollapsed((c) => !c)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === 'Enter' ? setRoomDetailsCollapsed((c) => !c) : null)}
+            >
+              <span className="rd-title">Room Details</span>
+              <span className="rd-toggle">{roomDetailsCollapsed ? '▸' : '▾'}</span>
+            </div>
+            <div className={`rd-body ${roomDetailsCollapsed ? 'rd-collapsed' : ''}`}>
+              {!roomDetailsCollapsed && (
+                <div className="table-wrap fb-grid-wrap">
+                  <table className="table tally-grid">
+                    <thead>
+                      <tr>
+                        <th>Out</th>
+                        <th>Room</th>
+                        {showDetails && <th>From</th>}
+                        {showDetails && <th>To</th>}
+                        <th>Nights</th>
+                        <th>Tariff{preview.gst_inclusive !== false ? ' (incl.)' : ''}</th>
+                        <th>Taxable</th>
+                        <th>GST%</th>
+                        <th>GST</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.room_lines.map((l, i) => {
+                        const sid = l.stay_room_id || l.id
+                        const active = l.is_active !== false
+                        return (
+                          <tr key={sid || i}>
+                            <td>
+                              {sid && active && !preview.final_bill_done ? (
+                                <input
+                                  type="checkbox"
+                                  checked={!!checkoutRoomIds[sid]}
+                                  onChange={(e) =>
+                                    setCheckoutRoomIds((prev) => ({ ...prev, [sid]: e.target.checked }))
+                                  }
+                                  title="Check out this room without final bill"
+                                />
+                              ) : null}
+                            </td>
+                            <td>
+                              {l.room_number}
+                              {l.is_ac ? ' (AC)' : ''}
+                            </td>
+                            {showDetails && (
+                              <td>
+                                <input
+                                  className="input input-sm"
+                                  type="date"
+                                  value={l.from_date}
+                                  onChange={(e) => {
+                                    const next = [...preview.room_lines]
+                                    next[i] = { ...l, from_date: e.target.value }
+                                    setPreview({ ...preview, room_lines: next })
+                                  }}
+                                />
+                              </td>
+                            )}
+                            {showDetails && (
+                              <td>
+                                <input
+                                  className="input input-sm"
+                                  type="date"
+                                  value={l.to_date}
+                                  onChange={(e) => {
+                                    const next = [...preview.room_lines]
+                                    next[i] = { ...l, to_date: e.target.value }
+                                    setPreview({ ...preview, room_lines: next })
+                                  }}
+                                />
+                              </td>
+                            )}
+                            <td>{l.nights}</td>
+                            <td>
+                              <input
+                                className="input input-sm"
+                                type="number"
+                                value={l.tariff}
+                                onChange={(e) => {
+                                  const next = [...preview.room_lines]
+                                  next[i] = { ...l, tariff: Number(e.target.value) }
+                                  setPreview({ ...preview, room_lines: next })
+                                }}
+                              />
+                            </td>
+                            <td>{l.amount}</td>
+                            <td>{l.gst_percent}</td>
+                            <td>{l.gst_amount}</td>
+                            <td>{active ? 'Occupied' : 'Checked out'}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {roomDetailsCollapsed && (
+                <div className="rd-compact">
+                  {preview.room_lines.map((l) => {
+                    const sid = l.stay_room_id || l.id
+                    const active = l.is_active !== false
+                    return (
+                      <div key={sid || l.id} className="rd-row">
+                        <span className="rd-cell">
+                          {l.room_number}{l.is_ac ? ' (AC)' : ''}
+                        </span>
+                        <span className="rd-cell">{l.nights} night{l.nights === 1 ? '' : 's'}</span>
+                        <span className="rd-cell rd-tariff">
+                          <label className="rd-label">Rate</label>
                           <input
-                            type="checkbox"
-                            checked={!!checkoutRoomIds[sid]}
-                            onChange={(e) =>
-                              setCheckoutRoomIds((prev) => ({ ...prev, [sid]: e.target.checked }))
-                            }
-                            title="Check out this room without final bill"
+                            className="input input-sm"
+                            type="number"
+                            value={l.tariff}
+                            onChange={(e) => {
+                              const next = [...preview.room_lines]
+                              const idx = preview.room_lines.findIndex((x) => (x.stay_room_id || x.id) === sid)
+                              if (idx >= 0) {
+                                next[idx] = { ...next[idx], tariff: Number(e.target.value) }
+                                setPreview({ ...preview, room_lines: next })
+                              }
+                            }}
                           />
-                        ) : null}
-                      </td>
-                      <td>
-                        {l.room_number}
-                        {l.is_ac ? ' (AC)' : ''}
-                      </td>
-                      <td>
-                        <input
-                          className="input input-sm"
-                          type="date"
-                          value={l.from_date}
-                          onChange={(e) => {
-                            const next = [...preview.room_lines]
-                            next[i] = { ...l, from_date: e.target.value }
-                            setPreview({ ...preview, room_lines: next })
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="input input-sm"
-                          type="date"
-                          value={l.to_date}
-                          onChange={(e) => {
-                            const next = [...preview.room_lines]
-                            next[i] = { ...l, to_date: e.target.value }
-                            setPreview({ ...preview, room_lines: next })
-                          }}
-                        />
-                      </td>
-                      <td>{l.nights}</td>
-                      <td>
-                        <input
-                          className="input input-sm"
-                          type="number"
-                          value={l.tariff}
-                          onChange={(e) => {
-                            const next = [...preview.room_lines]
-                            next[i] = { ...l, tariff: Number(e.target.value) }
-                            setPreview({ ...preview, room_lines: next })
-                          }}
-                        />
-                      </td>
-                      <td>{l.amount}</td>
-                      <td>{l.gst_percent}</td>
-                      <td>{l.gst_amount}</td>
-                      <td>{active ? 'Occupied' : 'Checked out'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                        </span>
+                        <span className="rd-cell rd-amt">
+                          <label className="rd-label">Amount</label>
+                          <input
+                            className="input input-sm"
+                            type="number"
+                            value={l.amount}
+                            onChange={(e) => {
+                              const next = [...preview.room_lines]
+                              const idx = preview.room_lines.findIndex((x) => (x.stay_room_id || x.id) === sid)
+                              if (idx >= 0) {
+                                next[idx] = { ...next[idx], amount: Number(e.target.value) }
+                                setPreview({ ...preview, room_lines: next })
+                              }
+                            }}
+                          />
+                        </span>
+                        <span className="rd-cell rd-status">{active ? 'Occupied' : 'Checked out'}</span>
+                      </div>
+                    )
+                  })}
+                  <div className="rd-room-total">
+                    <strong>Room total:</strong> ₹{' '}
+                    {preview.room_lines.reduce((s, l) => s + l.amount, 0).toFixed(2)}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="fb-bottom">
@@ -1477,7 +1582,7 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
                       {preview.room_lines
                         .filter((r) => r.is_active !== false)
                         .map((r) => (
-                          <option key={r.id} value={r.id}>
+<option key={r.room_id || r.id} value={r.room_id || r.id}>
                             #{r.room_number}
                           </option>
                         ))}
@@ -1610,28 +1715,22 @@ export function FinalBillPage({ mode = 'checkout' }: { mode?: 'checkout' | 'dire
                     </table>
                   </div>
                 )}
-              </div>
+</div>
 
               <div className="fb-addon">
-                <h4>Party Hall</h4>
-                <div className="form-grid-2">
-                  <label>
-                    Hall
-                    <select className="input input-sm" value={addRoomId} onChange={(e) => setAddRoomId(e.target.value)}>
-                      <option value="">Select…</option>
-                      {preview.company ? [] : []}
-                    </select>
-                  </label>
-                  <label>
-                    Amount
-                    <input className="input input-sm" type="number" value={addTariff ? Number(addTariff) : 0} onChange={(e) => setAddTariff(e.target.value)} />
-                  </label>
-                  <div className="span-2">
-                    <button type="button" className="btn btn-sm" onClick={() => void addRoom()}>
-                      Add
-                    </button>
-                  </div>
-                </div>
+                <span className="fb-addon-label">Add room</span>
+                <select className="input input-sm" value={addRoomId} onChange={(e) => setAddRoomId(e.target.value)}>
+                  <option value="">Room…</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.room_number} ({r.status})
+                    </option>
+                  ))}
+                </select>
+                <input className="input input-sm" placeholder="Tariff" value={addTariff} onChange={(e) => setAddTariff(e.target.value)} />
+                <button type="button" className="btn btn-sm" onClick={() => void addRoom()}>
+                  Add
+                </button>
               </div>
             </div>
 

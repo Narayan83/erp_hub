@@ -94,7 +94,9 @@ class _FakeSession:
             self.bill.lines.remove(obj)
 
     async def flush(self):
-        pass
+        for index, obj in enumerate(self.added, start=1):
+            if getattr(obj, "id", None) in (None, ""):
+                obj.id = f"new-{index}"
 
     async def get(self, model, key):
         return None
@@ -141,7 +143,7 @@ def test_update_sale_bill_keeps_bill_no_recomputes_net_and_audits():
         patient_name="Walk-in",
         bill_date=date(2026, 12, 10),
         is_cash=True,
-        lines=[PharmacyBillLineCreate(item_id="i1", quantity=3, rate=Decimal("10"), batch_no="B1")],
+        lines=[PharmacyBillLineCreate(item_id="i1", quantity=3, mrp=Decimal("10"), rate=Decimal("10"), batch_no="B1")],
     )
     result = asyncio.run(service.update_sale_bill("bill-1", data, _user(), "sales_register"))
 

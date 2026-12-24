@@ -310,7 +310,7 @@ _VISIBLE: dict[str, dict[str, list[str]]] = {
     "PHARMACY_SALE_BILL": {
         "header": ["hospital_name", "hospital_address", "hospital_phone", "bill_title"],
         "meta": ["patient_no", "patient_name", "doctor_name", "bill_no", "bill_date"],
-        "columns": ["sr", "name", "category", "rate", "qty", "amount"],
+        "columns": ["sr", "name", "category", "mrp", "qty", "amount"],
         "totals": ["scheme_discount", "net_amount"],
         "footer": ["payment_mode", "remarks", "computer_note", "signature"],
     },

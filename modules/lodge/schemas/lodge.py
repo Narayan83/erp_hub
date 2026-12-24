@@ -343,6 +343,22 @@ class PartyHallBookingOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProductIn(BaseModel):
+    code: str
+    name: str
+    hsn_code: str | None = None
+    rate: float = 0
+    gst_percent: float = 0
+    sort_order: int = 0
+    is_active: bool = True
+
+
+class ProductOut(ProductIn):
+    id: str
+
+    model_config = {"from_attributes": True}
+
+
 class FinalBillPreview(BaseModel):
     stay_id: str
     stay_number: str

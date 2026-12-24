@@ -232,6 +232,7 @@ export function ProductCreationPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [listOpen, setListOpen] = useState(true)
+  const [showInfo, setShowInfo] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [tab, setTab] = useState<TabId>('product')
   const [categories, setCategories] = useState<Category[]>([])
@@ -696,10 +697,21 @@ export function ProductCreationPage() {
       <div className="pc-head">
         <div>
           <h2>Product Master</h2>
-          <p className="hint">
-            Enter moves to the next field. F9 saves. Download the Excel template, fill products, then import.
-            Code is optional — blank codes continue from the highest existing number.
-          </p>
+          <button
+            type="button"
+            className="btn"
+            title="Show instructions"
+            onClick={() => setShowInfo((v) => !v)}
+            style={{ marginLeft: 8, padding: '0 6px', minWidth: 0 }}
+          >
+            ?
+          </button>
+          {showInfo && (
+            <p className="hint">
+              Enter moves to the next field. F9 saves. Download the Excel template, fill products, then import.
+              Code is optional — blank codes continue from the highest existing number.
+            </p>
+          )}
         </div>
         <div className="pc-head-actions">
           <ExportFormatButtons

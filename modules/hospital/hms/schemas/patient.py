@@ -29,12 +29,12 @@ class PatientBase(BaseModel):
     hospital_section_id: str | None = None
     facility: str | None = Field(None, max_length=150)
     title: str | None = Field(None, max_length=10)
-    first_name: str = Field(..., min_length=1, max_length=100)
+    first_name: str | None = Field(None, min_length=1, max_length=100)
     middle_name: str | None = Field(None, max_length=100)
     last_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
     age: str | None = Field(None, max_length=20, description="e.g. '35 Years', '8 Months', '20 Days'")
-    gender: str = Field(..., description="Sex code: M, F, O, or U")
+    gender: str | None = Field(None, description="Sex code: M, F, O, or U")
     blood_group: str | None = Field(None, max_length=10)
 
     village_code: str | None = Field(None, max_length=20)
@@ -67,7 +67,9 @@ class PatientBase(BaseModel):
 
     @field_validator("gender", mode="before")
     @classmethod
-    def validate_gender(cls, value: str) -> str:
+    def validate_gender(cls, value: str | None) -> str | None:
+        if value is None or str(value).strip() == "":
+            return None
         return normalize_sex(value)
 
 

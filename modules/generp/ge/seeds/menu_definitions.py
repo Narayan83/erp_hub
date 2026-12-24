@@ -31,7 +31,7 @@ MENU_DEFINITIONS = [
     ("bill_prefix", "Bill Prefix", "masters", 13, None, None, None),
     ("print_master", "Print Master", "masters", 14, None, None, None),
     ("print_template_designer", "Print Template Designer", "masters", 15, None, None, None),
-    ("company_profile", "Software Setup", "masters", 16, None, None, None),
+    ("company_profile", "Company Profile", "masters", 16, None, None, None),
     ("discount_master", "Discount Master", "masters", 17, None, None, None),
     ("lot_master", "Lot Master", "masters", 19, None, None, None),
     ("dashboard_shortcuts", "Menu Shortcuts", "masters", 18, None, None, None),

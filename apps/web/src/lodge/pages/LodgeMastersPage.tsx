@@ -56,6 +56,17 @@ type PartyHall = {
   is_active: boolean
 }
 
+type Product = {
+  id: string
+  code: string
+  name: string
+  hsn_code: string | null
+  rate: number
+  gst_percent: number
+  sort_order: number
+  is_active: boolean
+}
+
 export function RoomTypeMasterPage() {
   const empty = {
     code: '',
@@ -697,6 +708,212 @@ export function PartyHallMasterPage() {
                 <td>{r.name}</td>
                 <td>{r.base_tariff}</td>
                 <td>{r.capacity}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export function ProductMasterPage() {
+  const [rows, setRows] = useState<Product[]>([])
+  const [form, setForm] = useState({
+    code: '',
+    name: '',
+    hsn_code: '',
+    rate: 0,
+    gst_percent: 0,
+    sort_order: 0,
+    is_active: true,
+  })
+  const [editId, setEditId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [showHelp, setShowHelp] = useState(false)
+
+  const load = async () => setRows(await api.get<Product[]>('/lodge/products'))
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    try {
+      const body = {
+        ...form,
+        hsn_code: form.hsn_code || null,
+        rate: Number(form.rate),
+        gst_percent: Number(form.gst_percent),
+      }
+      if (editId) await api.put(`/lodge/products/${editId}`, body)
+      else await api.post('/lodge/products', body)
+      setForm({
+        code: '',
+        name: '',
+        hsn_code: '',
+        rate: 0,
+        gst_percent: 0,
+        sort_order: 0,
+        is_active: true,
+      })
+      setEditId(null)
+      await load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed')
+    }
+  }
+
+  return (
+    <div className="page">
+    <div className="page-header compact">
+      <div className="help-wrap">
+        <h1>Product Master</h1>
+        <button
+          type="button"
+          className="help-btn"
+          aria-label="Help"
+          onClick={() => setShowHelp((s) => !s)}
+        >
+          ⓘ
+        </button>
+        {showHelp && (
+          <div className="help-popover visible">
+            Enter moves to the next field. F9 saves. Download the Excel template, fill products, then
+            import. Code is optional — blank codes continue from the highest existing number.
+          </div>
+        )}
+      </div>
+      <p className="text-muted mb-0 small">
+        Sellable / billable items (minibar, food, amenities). Rates feed the collapsible product
+        selector in billing.
+      </p>
+    </div>
+      {error && <div className="error-banner">{error}</div>}
+      <form className="panel" onSubmit={(e) => void submit(e)}>
+        <div className="form-grid-2">
+          <label>
+            Code
+            <input
+              className="input"
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value })}
+              required
+            />
+          </label>
+          <label>
+            Name
+            <input
+              className="input"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+          </label>
+          <label>
+            HSN code
+            <input
+              className="input"
+              value={form.hsn_code}
+              onChange={(e) => setForm({ ...form, hsn_code: e.target.value })}
+            />
+          </label>
+          <div className="rate-gst-row span-2">
+            <label className="d-flex flex-direction-column gap-1 flex-1">
+              <span className="text-muted small d-block">Rate</span>
+              <input
+                className="input"
+                type="number"
+                value={form.rate}
+                onChange={(e) => setForm({ ...form, rate: Number(e.target.value) })}
+              />
+            </label>
+            <label className="d-flex flex-direction-column gap-1 flex-1">
+              <span className="text-muted small d-block">GST %</span>
+              <input
+                className="input"
+                type="number"
+                value={form.gst_percent}
+                onChange={(e) => setForm({ ...form, gst_percent: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+          <label className="span-2 d-flex align-items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+            />
+            Active
+          </label>
+        </div>
+        <div className="span-2 mt-2">
+          <button className="btn btn-primary" type="submit">
+            {editId ? 'Update' : 'Create'}
+          </button>
+          {editId && (
+            <button type="button" className="btn ms-2" onClick={() => { setEditId(null); setForm({ code: '', name: '', hsn_code: '', rate: 0, gst_percent: 0, sort_order: 0, is_active: true }) }}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+      <div className="table-wrap mt-3">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Name</th>
+              <th>HSN</th>
+              <th>Rate</th>
+              <th>GST%</th>
+              <th>Active</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{r.code}</td>
+                <td>{r.name}</td>
+                <td>{r.hsn_code || '—'}</td>
+                <td>{r.rate}</td>
+                <td>{r.gst_percent}</td>
+                <td>{r.is_active ? 'Yes' : 'No'}</td>
+                <td className="d-flex gap-1">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setEditId(r.id)
+                      setForm({
+                        code: r.code,
+                        name: r.name,
+                        hsn_code: r.hsn_code || '',
+                        rate: r.rate,
+                        gst_percent: r.gst_percent,
+                        sort_order: r.sort_order,
+                        is_active: r.is_active,
+                      })
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => {
+                      if (!window.confirm(`Delete product ${r.name}?`)) return
+                      void api.delete(`/lodge/products/${r.id}`).then(() => {
+                        if (editId === r.id) setEditId(null)
+                        void load()
+                      })
+                    }}
+                  >
+                    Delete
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

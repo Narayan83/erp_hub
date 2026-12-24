@@ -121,7 +121,7 @@ export function CheckInPage() {
       try {
         const [r, pm, bks] = await Promise.all([
           api.get<Room[]>('/lodge/rooms', { status: 'vacant' }),
-          api.get<PaymentMode[]>('/payment-modes'),
+          api.get<PaymentMode[]>('/accounts/payment-modes'),
           api.get<BookingOpt[]>('/lodge/bookings', { status: 'booked' }).catch(() => [] as BookingOpt[]),
         ])
         setRooms(r)
@@ -308,14 +308,7 @@ export function CheckInPage() {
   const uploadFile = async (guestId: string, kind: 'photo' | 'id-proof', file: File) => {
     const form = new FormData()
     form.append('file', file)
-    const token = localStorage.getItem('erp_token')
-    const res = await fetch(`/api/v1/lodge/guests/${guestId}/${kind}`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    })
-    if (!res.ok) throw new Error('Upload failed')
-    return (await res.json()) as Guest
+    return api.upload<Guest>(`/lodge/guests/${guestId}/${kind}`, form)
   }
 
   const onSubmit = async (e: FormEvent) => {

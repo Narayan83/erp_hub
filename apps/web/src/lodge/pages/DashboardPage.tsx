@@ -124,7 +124,7 @@ export function DashboardPage() {
   const onRoomClick = (room: Room) => {
     setSelected(room)
     if (room.status === 'vacant') {
-      navigate(`/lodge/check-in?room=${encodeURIComponent(room.id)}`)
+      navigate(`/room_check_in?room=${encodeURIComponent(room.id)}`)
     }
   }
 
@@ -338,7 +338,7 @@ export function DashboardPage() {
                     </button>
                   )}
                   {selected.status === 'occupied' && selected.stay_id && (
-                    <Link className="btn btn-sm" to="/final_bill">
+                    <Link className="btn btn-sm" to={`/final_bill?stay=${encodeURIComponent(selected.stay_id)}`}>
                       Final Bill
                     </Link>
                   )}

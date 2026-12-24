@@ -436,8 +436,8 @@ def build_pathology_bill_context(bill: Any, *, hospital_name: str = HOSPITAL_NAM
         "bill_date": _fmt_date(_bill_field(bill, "bill_date")),
         "patient_no": _bill_field(bill, "patient_no"),
         "patient_name": _bill_field(bill, "patient_name"),
-        "patient_gender": _bill_field(bill, "patient_gender", "—"),
-        "patient_age": _bill_field(bill, "patient_age", "—"),
+        "patient_gender": _bill_field(bill, "patient_gender"),
+        "patient_age": _bill_field(bill, "patient_age"),
         "doctor_name": doctor_name,
         "doctor_qualification": doctor_qualification or "—",
         "doctor_display": _doctor_display_name(pathologist_name, doctor_qualification),
@@ -478,8 +478,9 @@ def _pharmacy_line_rows(lines: list[Any], *, pack_pricing: bool = False) -> list
         qty, rate = (
             _purchase_pack_qty_rate(line)
             if pack_pricing
-            else (_bill_field(line, "quantity", 1), _bill_field(line, "rate", 0))
+            else (_bill_field(line, "quantity", 1), _bill_field(line, "mrp", _bill_field(line, "rate", 0)))
         )
+        mrp = _bill_field(line, "mrp", 0)
         rows.append(
             {
                 "sr": index,
@@ -490,8 +491,8 @@ def _pharmacy_line_rows(lines: list[Any], *, pack_pricing: bool = False) -> list
                 "expiry_date": _fmt_date(_bill_field(line, "expiry_date")),
                 "unit": _bill_field(line, "unit", "") or "",
                 "schedule": _bill_field(line, "schedule", "") or "",
-                "mrp": _fmt_money(_bill_field(line, "mrp", 0)),
-                "rate": _fmt_money(rate),
+                "mrp": _fmt_money(mrp),
+                "rate": _fmt_money(rate if pack_pricing else mrp or rate),
                 "qty": qty,
                 "line_amount": _fmt_money(_bill_field(line, "amount", 0)),
                 "disc_percent": _fmt_money(_bill_field(line, "line_discount_percent", 0)),
@@ -824,7 +825,7 @@ def _summary_field(summary: Any, name: str, default: str = "—") -> str:
 
 def _gender_label(gender: str | None) -> str:
     if not gender:
-        return "—"
+        return ""
     labels = {"M": "Male", "F": "Female", "O": "Other"}
     return labels.get(str(gender).upper(), str(gender))
 

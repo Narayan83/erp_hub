@@ -92,13 +92,17 @@ class PharmacyBillService:
         sale_rate = item.sale_rate
         rows: list[PharmacyBatchStock] = []
         for entry in await stock_batches_for_item(self.session, item.id):
-            rate = sale_rate if sale_rate is not None else entry.get("purchase_rate")
+            factor = self._pack_factor(item, entry.get("factor"))
+            unit_mrp = self._unit_mrp(entry.get("mrp"), factor)
+            rate = unit_mrp if unit_mrp > 0 else (sale_rate if sale_rate is not None else entry.get("purchase_rate"))
             rows.append(
                 PharmacyBatchStock(
                     batch_no=entry.get("batch_no"),
                     expiry_date=entry.get("expiry_date"),
                     stock_qty=int(entry.get("stock_qty") or 0),
                     rate=rate,
+                    mrp=unit_mrp,
+                    factor=factor,
                 )
             )
         return rows
@@ -112,10 +116,21 @@ class PharmacyBillService:
             item = matches[0] if matches else None
         if not item or not item.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-        return [
-            PharmacyBatchStock(**row)
-            for row in await returnable_sale_batches_for_item(self.session, item.id)
-        ]
+        rows: list[PharmacyBatchStock] = []
+        for row in await returnable_sale_batches_for_item(self.session, item.id):
+            factor = self._pack_factor(item, row.get("factor"))
+            unit_mrp = Decimal(str(row.get("mrp") or 0))
+            rows.append(
+                PharmacyBatchStock(
+                    batch_no=row.get("batch_no"),
+                    expiry_date=row.get("expiry_date"),
+                    stock_qty=int(row.get("stock_qty") or 0),
+                    rate=unit_mrp if unit_mrp > 0 else row.get("rate"),
+                    mrp=unit_mrp,
+                    factor=factor,
+                )
+            )
+        return rows
 
     async def create_sale_bill(
         self, data: PharmacySaleBillCreate, user: User | None = None, menu_code: str | None = None
@@ -837,6 +852,13 @@ class PharmacyBillService:
         return master if master > 0 else Decimal("1")
 
     @staticmethod
+    def _unit_mrp(pack_mrp, factor: Decimal) -> Decimal:
+        """Purchase MRP is the pack price; each tablet MRP is pack MRP / factor."""
+        pack = Decimal(str(pack_mrp or 0))
+        divisor = factor if factor > 0 else Decimal("1")
+        return (pack / divisor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @staticmethod
     def _tablet_qty(number: int, factor: Decimal) -> int:
         tablets = (Decimal(number) * factor).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         return max(1, int(tablets))
@@ -869,17 +891,20 @@ class PharmacyBillService:
                 )
             default_rate = getattr(item, default_rate_field) or Decimal("0")
             entered_rate = Decimal(str(line.rate if line.rate is not None else default_rate))
+            entered_mrp = Decimal(str(line.mrp if line.mrp is not None else 0))
             if pack_pricing:
                 factor = self._pack_factor(item, line.factor)
                 nos, qty = self._purchase_packs(line, factor)
                 rate = (entered_rate / factor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 amount = (Decimal(nos) * entered_rate).quantize(Decimal("0.01"))
+                mrp = entered_mrp
             else:
                 qty = line.quantity
                 nos = 1
                 factor = self._positive_factor(getattr(item, "factor", None)) or Decimal("1")
-                rate = entered_rate
-                amount = (Decimal(qty) * rate).quantize(Decimal("0.01"))
+                mrp = entered_mrp if entered_mrp > 0 else entered_rate
+                rate = mrp
+                amount = (Decimal(qty) * mrp).quantize(Decimal("0.01"))
             tax_percent = Decimal(str(line.tax_percent or 0))
             tax_amount = (
                 Decimal(str(line.tax_amount))
@@ -909,7 +934,7 @@ class PharmacyBillService:
             resolved.append(
                 {
                     "item": item,
-                    "mrp": line.mrp if line.mrp is not None else Decimal("0"),
+                    "mrp": mrp,
                     "rate": rate,
                     "quantity": qty,
                     "nos": nos,

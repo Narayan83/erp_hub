@@ -125,6 +125,7 @@ export function PatientMasterPage() {
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [patientNameOptional, setPatientNameOptional] = useState(false)
   const [upperOpen, setUpperOpen] = useState(false)
   const [otherOpen, setOtherOpen] = useState(false)
 
@@ -161,6 +162,17 @@ export function PatientMasterPage() {
     })()
   }, [])
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await api.get<{ patient_name_optional?: boolean }>('/hospital/hospital-profile')
+        setPatientNameOptional(Boolean(data.patient_name_optional))
+      } catch {
+        setPatientNameOptional(false)
+      }
+    })()
+  }, [])
+
   const selected = useMemo(
     () => rows.find((r) => r.id === selectedId) || null,
     [rows, selectedId],
@@ -171,7 +183,7 @@ export function PatientMasterPage() {
     if (mode === 'Create') {
       setSelectedId('')
       setPatientNo('')
-      setForm({ ...EMPTY })
+      setForm({ ...EMPTY, gender: patientNameOptional ? '' : 'M' })
       return
     }
     if (!selected) return
@@ -184,7 +196,7 @@ export function PatientMasterPage() {
       date_of_birth: selected.date_of_birth || '',
       age_value: splitAge(selected.age).value,
       age_unit: splitAge(selected.age).unit,
-      gender: selected.gender || 'M',
+      gender: selected.gender || '',
       blood_group: selected.blood_group || '',
       village_code: selected.village_code || '',
       contact_address1: selected.contact_address1 || '',
@@ -225,7 +237,7 @@ export function PatientMasterPage() {
     setError(null)
     setOk(null)
     const minor = showGuardianFields(form.age_value, form.age_unit)
-    if ((form.age_unit === 'Days' || form.age_unit === 'Months') && !form.age_value.trim() && mode !== 'Delete') {
+    if (!patientNameOptional && (form.age_unit === 'Days' || form.age_unit === 'Months') && !form.age_value.trim() && mode !== 'Delete') {
       setError('Enter the age')
       setBusy(false)
       return
@@ -421,7 +433,7 @@ export function PatientMasterPage() {
                   <option key={t}>{t}</option>
                 ))}
               </select>
-              <input className="hms-field" required={!locked} disabled={locked} value={form.first_name} onChange={(e) => setField('first_name', e.target.value)} />
+              <input className="hms-field" required={!locked && !patientNameOptional} disabled={locked} value={form.first_name} onChange={(e) => setField('first_name', e.target.value)} />
             </div>
           </div>
           <div className="hms-field-wrap">
@@ -474,6 +486,7 @@ export function PatientMasterPage() {
           <div className="hms-field-wrap">
             <label>Sex</label>
             <select className="hms-field" disabled={locked} value={form.gender} onChange={(e) => setField('gender', e.target.value)}>
+              <option value="">—</option>
               <option>M</option>
               <option>F</option>
               <option>O</option>

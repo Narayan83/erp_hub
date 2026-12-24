@@ -23,6 +23,7 @@ from modules.lodge.models import (
     LodgeSettings,
     PartyHall,
     PartyHallBooking,
+    Product,
     Room,
     RoomBooking,
     RoomBookingAdvance,
@@ -56,6 +57,8 @@ from modules.lodge.schemas.lodge import (
     PartyHallBookingOut,
     PartyHallIn,
     PartyHallOut,
+    ProductIn,
+    ProductOut,
     RoomAvailabilityOut,
     RoomAvailabilityRequest,
     RoomBookingAdvanceOut,
@@ -1047,6 +1050,53 @@ async def update_party_hall(
     await session.commit()
     await session.refresh(row)
     return row
+
+
+@router.get("/products", response_model=list[ProductOut])
+async def list_products(session: AsyncSession = Depends(get_session), _: User = Depends(get_current_user)):
+    return (
+        await session.execute(select(Product).where(Product.is_active == True).order_by(Product.sort_order, Product.name))
+    ).scalars().all()
+
+
+@router.post("/products", response_model=ProductOut)
+async def create_product(
+    body: ProductIn, session: AsyncSession = Depends(get_session), _: User = Depends(get_current_user)
+):
+    row = Product(**body.model_dump())
+    session.add(row)
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+@router.put("/products/{item_id}", response_model=ProductOut)
+async def update_product(
+    item_id: str,
+    body: ProductIn,
+    session: AsyncSession = Depends(get_session),
+    _: User = Depends(get_current_user),
+):
+    row = await session.get(Product, item_id)
+    if not row:
+        raise HTTPException(404, "Product not found")
+    for k, v in body.model_dump().items():
+        setattr(row, k, v)
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+@router.delete("/products/{item_id}")
+async def delete_product(
+    item_id: str, session: AsyncSession = Depends(get_session), _: User = Depends(get_current_user)
+):
+    row = await session.get(Product, item_id)
+    if not row:
+        raise HTTPException(404, "Product not found")
+    await session.delete(row)
+    await session.commit()
+    return {"ok": True}
 
 
 @router.post("/party-hall-bookings", response_model=PartyHallBookingOut)

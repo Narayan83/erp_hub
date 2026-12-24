@@ -72,7 +72,14 @@ type SearchHit = {
   stock_qty: number
 }
 
-type Batch = { batch_no?: string | null; expiry_date?: string | null; stock_qty: number; rate?: number | string | null }
+type Batch = {
+  batch_no?: string | null
+  expiry_date?: string | null
+  stock_qty: number
+  rate?: number | string | null
+  mrp?: number | string | null
+  factor?: number | string | null
+}
 
 type Line = {
   key: string
@@ -194,7 +201,8 @@ function batchLabel(b: Batch) {
 
 function lineAmounts(l: Line, packPricing = false) {
   const billedQty = packPricing ? n(l.nos) : n(l.quantity)
-  const amount = round2(billedQty * n(l.rate))
+  const unitPrice = packPricing ? n(l.rate) : n(l.mrp)
+  const amount = round2(billedQty * unitPrice)
   const tax = round2((amount * n(l.tax_percent)) / 100)
   const disc = round2((amount * n(l.disc_percent)) / 100)
   const special = round2((amount * n(l.special_percent)) / 100)
@@ -288,6 +296,7 @@ export function PharmacyBillForm({
   const picksBatch = !!cfg.batchPath
   const purchaseDiscounts = kind === 'purchase'
   const packPricing = kind === 'purchase' || kind === 'purchase-return'
+  const saleMrpPricing = !packPricing
   const isEdit = !!editId
   const detailBase =
     cfg.party === 'patient'
@@ -451,8 +460,8 @@ export function PharmacyBillForm({
           quantity: String(packed ? packed.quantity : Math.max(1, Math.floor(Number(l.quantity) || 1))),
           nos: String(packed ? packed.nos : 1),
           factor: String(packed ? packed.factor : itemFactor(l.factor)),
-          mrp: String(Number(l.mrp) || 0),
-          rate: String(packed ? packed.rate : Number(l.rate) || 0),
+          mrp: String(packed ? Number(l.mrp) || 0 : Number(l.mrp) || Number(l.rate) || 0),
+          rate: String(packed ? packed.rate : Number(l.mrp) || Number(l.rate) || 0),
           batch_no: l.batch_no || '',
           expiry_date: isoDate(l.expiry_date),
           tax_percent: String(Number(l.tax_percent ?? 0) || 0),
@@ -594,7 +603,7 @@ export function PharmacyBillForm({
     }
   }
 
-  function applyBatch(batch: Batch | undefined) {
+  function applyBatch(batch: Batch | undefined, factor = factorIn) {
     if (!batch) {
       setBatchNo('')
       setExpiry('')
@@ -602,9 +611,12 @@ export function PharmacyBillForm({
     }
     setBatchNo(batch.batch_no || '')
     setExpiry(isoDate(batch.expiry_date))
-    if (batch.rate != null && !packPricing) {
+    if (saleMrpPricing && batch.mrp != null) {
+      setMrpIn(Number(batch.mrp) || 0)
+    } else if (batch.rate != null && !packPricing) {
       setRateIn(Number(batch.rate) || 0)
     }
+    if (batch.factor != null) setFactorIn(itemFactor(batch.factor || factor))
   }
 
   async function takeItem(hit: SearchHit) {
@@ -617,6 +629,7 @@ export function PharmacyBillForm({
     setDiscIn(billDisc)
     const typedRate = packPricing ? 0 : Number(hit.sale_rate ?? 0)
     setRateIn(typedRate)
+    setMrpIn(0)
     setBatches([])
     setBatchNo('')
     setExpiry('')
@@ -625,7 +638,7 @@ export function PharmacyBillForm({
       try {
         loaded = (await api.get<Batch[]>(cfg.batchPath, { code: hit.code, item_type: itemType })) || []
         setBatches(loaded)
-        applyBatch(loaded.find((b) => b.stock_qty > 0) || loaded[0])
+        applyBatch(loaded.find((b) => b.stock_qty > 0) || loaded[0], itemFactor(hit.factor))
       } catch (e) {
         setError(errMsg(e))
       }
@@ -663,12 +676,18 @@ export function PharmacyBillForm({
     const batch = batches.find((b) => (b.batch_no || '') === next)
     if (!batch) return
     setExpiry(isoDate(batch.expiry_date))
-    if (batch.rate != null && !packPricing) setRateIn(Number(batch.rate) || 0)
+    if (saleMrpPricing && batch.mrp != null) setMrpIn(Number(batch.mrp) || 0)
+    else if (batch.rate != null && !packPricing) setRateIn(Number(batch.rate) || 0)
   }
 
   function focusAfterBatch() {
     if (!expiryLocked && focusAndSelect(expiryRef.current)) return
     focusAndSelect(qtyRef.current)
+  }
+
+  function focusAfterMrp() {
+    if (packPricing && focusAndSelect(rateRef.current)) return
+    focusAfterRate()
   }
 
   function focusAfterRate() {
@@ -722,7 +741,7 @@ export function PharmacyBillForm({
       nos: String(packPricing ? number : 1),
       factor: String(factor),
       mrp: String(mrpIn || 0),
-      rate: String(rateIn || 0),
+      rate: String(saleMrpPricing ? mrpIn || 0 : rateIn || 0),
       batch_no: batchNo,
       expiry_date: expiry,
       tax_percent: '0',
@@ -760,7 +779,11 @@ export function PharmacyBillForm({
     patchLine(l.key, {
       batch_no: next,
       expiry_date: batch ? isoDate(batch.expiry_date) : l.expiry_date,
-      ...(batch?.rate != null && !packPricing ? { rate: String(batch.rate) } : {}),
+      ...(saleMrpPricing && batch?.mrp != null
+        ? { mrp: String(batch.mrp), rate: String(batch.mrp) }
+        : batch?.rate != null && !packPricing
+          ? { rate: String(batch.rate) }
+          : {}),
     })
   }
 
@@ -804,7 +827,7 @@ export function PharmacyBillForm({
       nos: packPricing ? Math.max(1, Math.floor(n(l.nos))) : 1,
       factor: itemFactor(l.factor),
       mrp: n(l.mrp),
-      rate: n(l.rate),
+      rate: saleMrpPricing ? n(l.mrp) : n(l.rate),
       batch_no: l.batch_no.trim() || null,
       expiry_date: l.expiry_date || null,
       tax_percent: showMoney ? n(l.tax_percent) : 0,
@@ -1001,12 +1024,12 @@ export function PharmacyBillForm({
       : current.stock_qty
 
   const columns = !showMoney
-    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Rate', 'Amount']
+    ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Amount']
     : purchaseDiscounts
       ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Factor', 'Number', 'Qty', 'MRP', 'Rate', 'Disc%', 'Spl Disc%', 'Cash Disc%', 'Tax%', 'Amount']
       : packPricing
         ? ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Factor', 'Number', 'Qty', 'MRP', 'Rate', 'Disc%', 'Tax%', 'Amount']
-        : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Rate', 'Disc%', 'Tax%', 'Amount']
+        : ['#', 'Code', 'Item', 'Batch', 'Expiry', 'Qty', 'MRP', 'Disc%', 'Tax%', 'Amount']
 
   return (
     <div className={cfg.party === 'patient' ? 'med-bill' : 'med-bill no-pay'}>
@@ -1333,28 +1356,35 @@ export function PharmacyBillForm({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
-              focusAndSelect(rateRef.current)
+              focusAfterMrp()
             }
           }}
         />
-        <span className="mb-label">Rate</span>
-        <input
-          ref={rateRef}
-          className="mb-input mb-narrow"
-          type="number"
-          min={0}
-          step={0.01}
-          value={rateIn}
-          disabled={!ready}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => setRateIn(Number(e.target.value) || 0)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              focusAfterRate()
-            }
-          }}
-        />
+        {packPricing && ready && (
+          <span className="mb-hint">Tablet MRP {round2((mrpIn || 0) / itemFactor(factorIn)).toFixed(2)}</span>
+        )}
+        {packPricing && (
+          <>
+            <span className="mb-label">Rate</span>
+            <input
+              ref={rateRef}
+              className="mb-input mb-narrow"
+              type="number"
+              min={0}
+              step={0.01}
+              value={rateIn}
+              disabled={!ready}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setRateIn(Number(e.target.value) || 0)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  focusAfterRate()
+                }
+              }}
+            />
+          </>
+        )}
         {showMoney && (
           <>
             <span className="mb-label">Disc%</span>
@@ -1485,12 +1515,16 @@ export function PharmacyBillForm({
                       <td>
                         <EditableNum
                           value={n(l.mrp)}
-                          onCommit={(value) => patchLine(l.key, { mrp: String(value) })}
+                          onCommit={(value) =>
+                            patchLine(l.key, saleMrpPricing ? { mrp: String(value), rate: String(value) } : { mrp: String(value) })
+                          }
                         />
                       </td>
-                      <td>
-                        <EditableNum value={n(l.rate)} onCommit={(value) => patchLine(l.key, { rate: String(value) })} />
-                      </td>
+                      {packPricing && (
+                        <td>
+                          <EditableNum value={n(l.rate)} onCommit={(value) => patchLine(l.key, { rate: String(value) })} />
+                        </td>
+                      )}
                       {showMoney && (
                         <td>
                           <EditableNum
@@ -1531,8 +1565,8 @@ export function PharmacyBillForm({
                   <tr>
                     <td className="mb-empty" colSpan={columns.length}>
                       {packPricing
-                        ? 'Type an item, then Enter through batch, expiry, number and rate'
-                        : 'Type an item, then Enter through batch, expiry, qty and rate'}
+                        ? 'Type an item, then Enter through batch, expiry, number, MRP and rate'
+                        : 'Type an item, then Enter through batch, expiry, qty and MRP'}
                     </td>
                   </tr>
                 )}

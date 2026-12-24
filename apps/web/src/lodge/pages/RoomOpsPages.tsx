@@ -61,7 +61,7 @@ export function AdditionalAdvancePage() {
     void (async () => {
       const [s, m] = await Promise.all([
         api.get<Stay[]>('/lodge/stays', { status: 'open' }),
-        api.get<PaymentMode[]>('/payment-modes'),
+        api.get<PaymentMode[]>('/accounts/payment-modes'),
       ])
       setStays(s)
       setModes(m)

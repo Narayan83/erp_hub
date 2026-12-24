@@ -70,3 +70,21 @@ class PatientRegistrationService:
         if loaded is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found")
         return self._to_read(loaded)
+
+    async def delete_registration(self, registration_id: str, user) -> None:
+        row = await self.repo.get_loaded(registration_id)
+        if row is None or not row.is_active:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found")
+        before = {"registration_no": row.registration_no, "patient_id": row.patient_id, "doctor_id": row.doctor_id}
+        row.is_active = False
+        await self.repo.session.flush()
+        await record_audit(
+            self.repo.session,
+            user=user,
+            action="DELETE",
+            menu_code="registration",
+            entity_type="patient_registration",
+            entity_id=row.id,
+            ref_no=row.registration_no,
+            details={"before": before},
+        )

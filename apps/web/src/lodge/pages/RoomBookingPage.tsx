@@ -88,7 +88,7 @@ export function RoomBookingPage() {
       try {
         const [r, pm] = await Promise.all([
           api.get<Room[]>('/lodge/rooms'),
-          api.get<PaymentMode[]>('/payment-modes'),
+          api.get<PaymentMode[]>('/accounts/payment-modes'),
         ])
         setRooms(r)
         setPaymentModes(pm)

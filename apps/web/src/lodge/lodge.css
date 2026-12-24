@@ -14,6 +14,9 @@
   --lodge-danger: var(--erp-danger, #b91c1c);
   --lodge-bg: var(--erp-bg, #eef3fb);
   --lodge-radius: var(--erp-radius, 4px);
+  --lodge-control-height: 32px;
+  --lodge-control-padding: 6px 10px;
+  --lodge-control-font-size: 13px;
 }
 
 /* ---- Page shell ---- */
@@ -52,6 +55,54 @@
   margin: 2px 0 0;
   color: var(--lodge-muted);
   font-size: 12px;
+}
+
+/* ---- Help icon / popover ---- */
+.help-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border: 1px solid var(--lodge-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--lodge-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.help-btn:hover {
+  color: var(--lodge-accent);
+  border-color: var(--lodge-accent);
+}
+.help-popover {
+  position: absolute;
+  top: 130%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(360px, 92vw);
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  padding: 10px 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  font-size: 12px;
+  color: var(--lodge-ink);
+  line-height: 1.5;
+  display: none;
+}
+.help-popover.visible {
+  display: block;
 }
 
 .error-banner {
@@ -126,6 +177,48 @@ label .req {
   color: var(--lodge-danger);
 }
 
+/* ---- Controls (text boxes / selects) ---- */
+.input,
+select.input {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  padding: var(--lodge-control-padding, 6px 10px);
+  min-height: var(--lodge-control-height, 32px);
+  font-family: var(--erp-font-family);
+  font-size: var(--lodge-control-font-size, 13px);
+  background: var(--lodge-panel);
+  color: var(--lodge-ink);
+  box-sizing: border-box;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.input:hover,
+select.input:hover {
+  border-color: #94a3b8;
+}
+
+.input:focus,
+select.input:focus {
+  outline: none;
+  border-color: var(--lodge-accent);
+  box-shadow: 0 0 0 3px var(--lodge-accent-soft);
+}
+
+.input:disabled,
+select.input:disabled {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+textarea.input {
+  resize: vertical;
+  min-height: 80px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
 /* ---- Table ---- */
 .table-wrap {
   overflow: auto;
@@ -191,22 +284,22 @@ label .req {
 }
 
 .status-pill.status-occupied {
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px solid #bbf7d0;
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #2563eb;
 }
 
 .status-pill.status-vacant {
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px solid #bbf7d0;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 
 .status-pill.status-cleaning,
 .status-pill.status-dirty {
-  background: #fffbeb;
-  color: #92400e;
-  border: 1px solid #fcd34d;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #dc2626;
 }
 
 .status-pill.status-maintenance {
@@ -236,8 +329,39 @@ label .req {
   display: flex !important;
 }
 
+.cursor-pointer {
+  cursor: pointer !important;
+}
+
 .align-items-center {
   align-items: center !important;
+}
+
+.flex-1 {
+  flex: 1 !important;
+}
+
+.flex-direction-column {
+  flex-direction: column !important;
+}
+
+.align-items-end {
+  align-items: flex-end !important;
+}
+
+.rate-gst-row {
+  display: flex !important;
+  gap: 10px !important;
+  align-items: flex-end !important;
+  border: 1px solid var(--lodge-line);
+  background: #f8fafc;
+  border-radius: var(--lodge-radius);
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+
+.rate-gst-row .flex-1 {
+  min-width: 0;
 }
 
 .gap-2 {
@@ -595,9 +719,9 @@ label .req {
 }
 
 .legend-item.occupied {
-  background: #f0fdf4;
-  color: #166534;
-  border-color: #bbf7d0;
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #2563eb;
 }
 
 .legend-item.vacant {
@@ -607,9 +731,9 @@ label .req {
 }
 
 .legend-item.dirty {
-  background: #fffbeb;
-  color: #92400e;
-  border-color: #fcd34d;
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #dc2626;
 }
 
 .dash-shortcuts {
@@ -766,17 +890,27 @@ label .req {
 }
 
 .room-block.status-occupied {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
+  border-color: var(--lodge-accent-hover);
+  background: var(--lodge-accent);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.12);
+}
+
+.room-block.status-occupied .room-block-no,
+.room-block.status-occupied .room-block-guest,
+.room-block.status-occupied .room-block-status {
+  color: #bfdbfe;
 }
 
 .room-block.status-vacant {
-  border-color: #cbd5e1;
+  border-color: var(--lodge-line);
 }
 
 .room-block.status-cleaning,
 .room-block.status-dirty {
-  border-color: #fcd34d;
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
 }
 
 .room-block.status-maintenance {
@@ -912,7 +1046,7 @@ label .req {
 }
 
 .side-stat.occupied strong {
-  color: #166534;
+  color: var(--lodge-accent);
 }
 
 .side-stat.vacant strong {
@@ -920,7 +1054,7 @@ label .req {
 }
 
 .side-stat.dirty strong {
-  color: #92400e;
+  color: var(--lodge-danger);
 }
 
 .side-stat.money strong {
@@ -984,7 +1118,7 @@ label .req {
 .fb-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -994,9 +1128,15 @@ label .req {
 
 .fb-field label span,
 .fb-field > span {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--lodge-muted);
+}
+
+.fb-field .input {
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 28px;
 }
 
 .fb-actions {
@@ -1015,38 +1155,41 @@ label .req {
 
 .fb-guest-row {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  margin-bottom: 6px;
 }
 
 .fb-bottom {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .fb-addons {
   display: flex;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: nowrap;
 }
 
 .fb-addon {
   border: 1px solid var(--lodge-line);
   border-radius: var(--lodge-radius);
   background: #fff;
-  padding: 8px 10px;
-  min-width: 200px;
+  padding: 6px 8px;
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.fb-addon h4 {
-  margin: 0 0 6px;
-  font-size: 13px;
+.fb-addon h4,
+.fb-addon-label {
+  margin: 0 0 4px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--lodge-ink);
+  display: block;
 }
 
 .tally-bill-panel {
@@ -1111,7 +1254,7 @@ label .req {
 }
 
 .fb-total-row.advance strong {
-  color: #92400e;
+  color: var(--lodge-muted);
 }
 
 .fb-total-row.balance {
@@ -1134,7 +1277,10 @@ label .req {
 }
 
 .fb-address {
-  min-height: 44px;
+  min-height: auto;
+  height: 30px;
+  resize: none;
+  overflow: hidden;
 }
 
 /* ============================================================
@@ -1142,6 +1288,287 @@ label .req {
    ============================================================ */
 .table-wrap .table {
   margin: 0;
+}
+
+/* ============================================================
+   Collapsible product selector (used in billing / POS flows)
+   ============================================================ */
+.ps-selector {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: var(--lodge-panel);
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.ps-selector.ps-collapsed .ps-body {
+  max-height: 0;
+  padding: 0 10px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.ps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--lodge-line);
+  cursor: pointer;
+  background: #f8fafc;
+  user-select: none;
+}
+
+.ps-header .ps-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ps-header .ps-toggle {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--lodge-muted);
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.ps-selector.ps-collapsed .ps-toggle {
+  transform: rotate(-90deg);
+}
+
+.ps-body {
+  padding: 8px 10px 10px;
+  max-height: 340px;
+  overflow: auto;
+  transition: max-height 0.22s ease, opacity 0.22s ease, padding 0.22s ease;
+}
+
+.ps-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.ps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ps-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+}
+
+.ps-item .ps-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ps-item .ps-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ps-item .ps-meta {
+  font-size: 10px;
+  color: var(--lodge-muted);
+  margin-top: 1px;
+}
+
+.ps-qty {
+  width: 56px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.ps-add {
+  font-size: 11px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.ps-empty {
+  padding: 8px 10px;
+  color: var(--lodge-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.ps-selected {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lodge-line);
+}
+
+.ps-selected .ps-selected-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.ps-selected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ps-selected-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  padding: 3px 6px;
+  background: #f1f5f9;
+  border-radius: var(--lodge-radius);
+}
+
+.ps-selected-item .ps-remove {
+  font-size: 10px;
+  color: var(--lodge-danger);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 1px 4px;
+}
+
+/* ============================================================
+   Collapsible room details (datewise) + compact rate/amount row
+   ============================================================ */
+.rd-section {
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: var(--lodge-panel);
+}
+
+.rd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--lodge-line);
+  cursor: pointer;
+  background: #f8fafc;
+  user-select: none;
+}
+
+.rd-header .rd-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd-header .rd-toggle {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--lodge-muted);
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.rd-section.rd-collapsed .rd-toggle {
+  transform: rotate(-90deg);
+}
+
+.rd-body {
+  padding: 8px 10px 10px;
+  transition: max-height 0.22s ease, opacity 0.22s ease, padding 0.22s ease;
+}
+
+.rd-section.rd-collapsed .rd-body {
+  max-height: 0;
+  padding: 0 10px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.rd-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--lodge-line);
+  border-radius: var(--lodge-radius);
+  background: #fff;
+  font-size: 12px;
+}
+
+.rd-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.rd-cell.rd-tariff {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.rd-cell input.input-sm {
+  width: 70px;
+  font-size: 11px;
+  padding: 2px 6px;
+  min-height: 24px;
+}
+
+.rd-cell.rd-amt {
+  font-weight: 700;
+  color: var(--lodge-ink);
+  width: 100px;
+  text-align: right;
+}
+
+.rd-cell.rd-status {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--lodge-muted);
+  width: 85px;
+  text-align: right;
+}
+
+.rd-room-total {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--lodge-line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lodge-ink);
+  text-align: right;
 }
 
 /* ============================================================
@@ -1196,4 +1623,43 @@ label .req {
     width: 100%;
     justify-content: flex-start;
   }
+}
+
+/* ---- Print: fit bill on one page ---- */
+@media print {
+  .page {
+    padding: 0;
+    background: #fff;
+    font-size: 11px;
+  }
+  .error-banner,
+  .success-banner,
+  .ci-hint,
+  .fb-actions,
+  button,
+  .btn,
+  .fb-search,
+  .d-flex button {
+    display: none !important;
+  }
+  .fb-panel,
+  .tally-bill-panel,
+  .table-wrap {
+    border: 0;
+    box-shadow: none;
+    page-break-inside: avoid;
+    margin: 0;
+    padding: 4px 0;
+    background: #fff !important;
+  }
+  .fb-totals {
+    background: #fff !important;
+    border: 0;
+  }
+  .table th,
+  .table td {
+    border: 0.5pt solid #888;
+    padding: 2px 4px;
+  }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

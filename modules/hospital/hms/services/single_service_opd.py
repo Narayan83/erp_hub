@@ -323,6 +323,7 @@ class SingleServiceOpdService:
         item = await self.option_repo.get_by_menu_code(menu_code)
         if item:
             await self._ensure_sub_service_links(item)
+            item = await self.option_repo.get_by_menu_code(menu_code)
             return await self._option_to_read(item)
         any_item = await self.option_repo.get_by_menu(menu_code)
         if any_item is not None:

@@ -30,6 +30,7 @@ type Profile = {
   software_id?: string | null
   pathology_patient_id_required?: boolean
   patient_id_auto_populate?: boolean
+  patient_name_optional?: boolean
 }
 
 type BackupSettings = {
@@ -65,6 +66,7 @@ const EMPTY: Profile = {
   software_id: '',
   pathology_patient_id_required: true,
   patient_id_auto_populate: true,
+  patient_name_optional: false,
 }
 
 const EMPTY_BACKUP: BackupSettings = {
@@ -222,6 +224,7 @@ export function HospitalProfilePage() {
         software_id: form.software_id?.trim() || null,
         pathology_patient_id_required: form.pathology_patient_id_required !== false,
         patient_id_auto_populate: form.patient_id_auto_populate !== false,
+        patient_name_optional: form.patient_name_optional === true,
       }
       const saved = await api.put<Profile>('/hospital/hospital-profile', payload)
       setForm({ ...EMPTY, ...saved })
@@ -336,6 +339,22 @@ export function HospitalProfilePage() {
             <div className="hint">
               On by default. When checked, the last created patient is copied into billing forms.
               When unchecked, forms start blank. Enter the patient ID and press Enter to load the name.
+            </div>
+          </span>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12 }}>
+          <input
+            type="checkbox"
+            checked={form.patient_name_optional === true}
+            onChange={(e) =>
+              setForm((prev) => ({ ...prev, patient_name_optional: e.target.checked }))
+            }
+          />
+          <span>
+            Patient name optional
+            <div className="hint">
+              When checked, a patient can be saved without a name, age or sex. Printouts leave
+              those fields blank.
             </div>
           </span>
         </label>

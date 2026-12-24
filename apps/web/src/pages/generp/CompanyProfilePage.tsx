@@ -276,8 +276,8 @@ export function CompanyProfilePage() {
         </div>
       </div>
 
+      <div className="settings-box-grid">
       <div className="settings-box">
-        <div className="settings-box-title">GST — Inclusive / Exclusive</div>
         <p className="hint" style={{ margin: 0 }}>
           Inclusive: the rate already contains GST. Exclusive: GST is added on the rate. Each billing
           menu can be set independently.
@@ -424,6 +424,7 @@ export function CompanyProfilePage() {
           Uncheck to block sale, wholesale, shop sale, purchase return, shortage, wastage, outward
           DC and transfers when qty is more than on-hand stock.
         </p>
+      </div>
       </div>
 
       <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>

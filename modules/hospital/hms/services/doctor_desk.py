@@ -11,6 +11,7 @@ from modules.hospital.hms.models.opd_bill import OpdBill
 from modules.hospital.hms.models.opd_token import OpdToken
 from modules.hospital.hms.models.patient import Patient
 from modules.hospital.hms.models.patient_document import PatientDocument
+from modules.hospital.hms.models.patient_registration import PatientRegistration
 from modules.hospital.hms.models.single_service_opd import SingleServiceOpdBill
 from modules.hospital.hms.models.user import User
 from modules.hospital.hms.schemas.doctor_desk import DoctorDeskPatientRead, DoctorDeskRead
@@ -55,7 +56,18 @@ class DoctorDeskService:
             )
             .limit(1)
         )
-        return bill_id is not None
+        if bill_id:
+            return True
+        reg_id = await self.session.scalar(
+            select(PatientRegistration.id)
+            .where(
+                PatientRegistration.doctor_id == doctor_id,
+                PatientRegistration.patient_id == patient_id,
+                PatientRegistration.is_active.is_(True),
+            )
+            .limit(1)
+        )
+        return reg_id is not None
 
     async def list_patients(
         self,
@@ -89,6 +101,14 @@ class DoctorDeskService:
                     query=query,
                 )
             )
+        rows.extend(
+            await self._registration_rows(
+                start=start,
+                end=end,
+                doctor_id=effective_doctor,
+                query=query,
+            )
+        )
         counts = await self._record_counts([row.patient_id for row in rows if row.patient_id])
         for row in rows:
             if row.patient_id:
@@ -213,6 +233,56 @@ class DoctorDeskService:
                     doctor_name=bill.doctor.full_name if bill.doctor else None,
                     single_service_bill_id=bill.id,
                     created_at=bill.created_at,
+                )
+            )
+        return rows
+
+    async def _registration_rows(
+        self,
+        *,
+        start: date,
+        end: date,
+        doctor_id: str | None,
+        query: str | None,
+    ) -> list[DoctorDeskPatientRead]:
+        stmt = (
+            select(PatientRegistration)
+            .options(
+                selectinload(PatientRegistration.patient),
+                selectinload(PatientRegistration.doctor),
+            )
+            .where(
+                PatientRegistration.is_active.is_(True),
+                PatientRegistration.registration_date >= start,
+                PatientRegistration.registration_date <= end,
+            )
+        )
+        if doctor_id:
+            stmt = stmt.where(PatientRegistration.doctor_id == doctor_id)
+        if query and query.strip():
+            like = f"%{query.strip()}%"
+            stmt = stmt.join(Patient, PatientRegistration.patient_id == Patient.id).where(_name_filter(query))
+        result = await self.session.execute(stmt)
+        rows: list[DoctorDeskPatientRead] = []
+        for reg in result.scalars().unique().all():
+            patient = reg.patient
+            rows.append(
+                DoctorDeskPatientRead(
+                    row_id=reg.id,
+                    visit_date=reg.registration_date,
+                    reference_no=reg.registration_no,
+                    bill_no=None,
+                    source="Registration",
+                    patient_id=reg.patient_id,
+                    patient_no=patient.patient_no if patient else None,
+                    patient_name=_patient_name(patient),
+                    age=patient.age if patient else None,
+                    gender=patient.gender if patient else None,
+                    doctor_id=reg.doctor_id,
+                    doctor_name=reg.doctor.full_name if reg.doctor else None,
+                    opd_bill_id=None,
+                    single_service_bill_id=None,
+                    created_at=reg.created_at,
                 )
             )
         return rows

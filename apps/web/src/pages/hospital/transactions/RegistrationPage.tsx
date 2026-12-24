@@ -25,6 +25,7 @@ type PatientHit = {
   phone?: string | null
   accompanied_by?: string | null
   accompanied_aadhar?: string | null
+  aadhar_no?: string | null
   accompanied_contact?: string | null
   accompanied_relation?: string | null
 }
@@ -50,9 +51,12 @@ const EMPTY_CREATE = {
   age_unit: 'Years' as AgeUnit,
   gender: 'M',
   village: '',
+  taluk: '',
+  district: '',
   mobile: '',
   accompanied_by: '',
   accompanied_aadhar: '',
+  aadhar_no: '',
   accompanied_contact: '',
   accompanied_relation: '',
 }
@@ -102,6 +106,15 @@ export function RegistrationPage() {
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
 
+  async function onDelete(id: string) {
+    if (!confirm('Delete this registration?')) return
+    try {
+      await api.delete(`/hospital/registrations/${id}`)
+      setRows((prev) => prev.filter((r) => r.id !== id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
   async function loadList(from = dateFrom, to = dateTo, ensure?: Registration) {
     setListBusy(true)
     try {
@@ -155,9 +168,12 @@ export function RegistrationPage() {
       age_unit: age.unit,
       gender: hit.gender || 'M',
       village: villageOf(hit),
+      taluk: (hit as any).taluk || '',
+      district: (hit as any).district || '',
       mobile: hit.mobile || hit.phone || '',
       accompanied_by: hit.accompanied_by || '',
       accompanied_aadhar: hit.accompanied_aadhar || '',
+      aadhar_no: hit.aadhar_no || '',
       accompanied_contact: hit.accompanied_contact || '',
       accompanied_relation: hit.accompanied_relation || '',
     })
@@ -270,9 +286,12 @@ export function RegistrationPage() {
           age: joinAge(form.age_value, form.age_unit) || null,
           gender: form.gender,
           contact_address1: form.village.trim() || null,
+          contact_address2: form.taluk.trim() || null,
+          contact_address3: form.district.trim() || null,
           mobile: form.mobile.trim() || null,
           accompanied_by: minor ? form.accompanied_by.trim() || null : null,
           accompanied_aadhar: minor ? form.accompanied_aadhar.trim() || null : null,
+          aadhar_no: form.aadhar_no.trim() || null,
           accompanied_contact: minor ? form.accompanied_contact.trim() || null : null,
           accompanied_relation: minor ? form.accompanied_relation.trim() || null : null,
         })
@@ -420,8 +439,19 @@ export function RegistrationPage() {
                 value={form.first_name}
                 onChange={(e) => setField('first_name', e.target.value)}
               />
-            </div>
-          </div>
+           </div>
+           <div className="hms-field-wrap">
+             <label>Aadhar No</label>
+             <input
+               className="hms-field"
+               style={lockedStyle}
+               readOnly={locked}
+               tabIndex={locked ? -1 : 0}
+               value={form.aadhar_no}
+               onChange={(e) => setField('aadhar_no', e.target.value)}
+             />
+           </div>
+         </div>
           <div className="hms-field-wrap">
             <label>Second Name</label>
             <input
@@ -488,9 +518,31 @@ export function RegistrationPage() {
               value={form.village}
               onChange={(e) => setField('village', e.target.value)}
             />
-          </div>
-          <div className="hms-field-wrap">
-            <label>Mobile</label>
+           </div>
+           <div className="hms-field-wrap">
+             <label>Taluk</label>
+             <input
+               className="hms-field"
+               style={lockedStyle}
+               readOnly={locked}
+               tabIndex={locked ? -1 : 0}
+               value={form.taluk}
+               onChange={(e) => setField('taluk', e.target.value)}
+             />
+           </div>
+           <div className="hms-field-wrap">
+             <label>District</label>
+             <input
+               className="hms-field"
+               style={lockedStyle}
+               readOnly={locked}
+               tabIndex={locked ? -1 : 0}
+               value={form.district}
+               onChange={(e) => setField('district', e.target.value)}
+             />
+           </div>
+           <div className="hms-field-wrap">
+             <label>Mobile</label>
             <input
               className="hms-field"
               style={lockedStyle}
@@ -555,6 +607,7 @@ export function RegistrationPage() {
                 <th>Name</th>
                 <th>Village</th>
                 <th>Doctor</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -565,12 +618,32 @@ export function RegistrationPage() {
                   <td>{row.patient_no}</td>
                   <td>{row.patient_name}</td>
                   <td>{row.village || ''}</td>
-                  <td>{row.doctor_name}</td>
+                   <td>{row.doctor_name}</td>
+                   <td>
+                     <button
+                       className="hms-delete-icon-btn"
+                       type="button"
+                       title="Delete registration"
+                       aria-label={`Delete registration ${row.registration_no}`}
+                       onClick={() => void onDelete(row.id)}
+                     >
+                       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                         <path
+                           d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 10v6m4-6v6"
+                           fill="none"
+                           stroke="currentColor"
+                           strokeWidth="2"
+                           strokeLinecap="round"
+                           strokeLinejoin="round"
+                         />
+                       </svg>
+                     </button>
+                   </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6}>{listBusy ? 'Loading…' : 'No registrations in this date range'}</td>
+                  <td colSpan={7}>{listBusy ? 'Loading…' : 'No registrations in this date range'}</td>
                 </tr>
               )}
             </tbody>

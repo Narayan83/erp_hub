@@ -22,8 +22,9 @@ MENUS: list[tuple[str, str, str | None, int]] = [
     ("room_type_master", "Room Type Master", "masters", 2),
     ("room_master", "Room Master", "masters", 3),
     ("party_hall_master", "Party Hall Master", "masters", 4),
-    ("gst_slab_settings", "GST Slab Settings", "masters", 5),
-    ("lodge_settings", "Lodge Settings", "masters", 6),
+    ("product_master", "Product Master", "masters", 5),
+    ("gst_slab_settings", "GST Slab Settings", "masters", 6),
+    ("lodge_settings", "Lodge Settings", "masters", 7),
     ("staff_master", "Staff Master", "staff", 1),
 
     # Billing quick links
