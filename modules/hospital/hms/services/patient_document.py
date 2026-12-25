@@ -91,24 +91,25 @@ class PatientDocumentService:
         if source not in {"SCAN", "PAD"}:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Source must be SCAN or PAD")
 
-        doctor_for_page = data.doctor_id
-        if source == "PAD":
-            if not is_doctor_login(user):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Billing users can view and print patient records, but cannot write on the pad",
+            doctor_for_page = data.doctor_id
+            if source == "PAD":
+                if is_doctor_login(user):
+                    doctor_for_page = linked_doctor_id(user)
+                elif not doctor_for_page:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Select a doctor before writing on the pad",
+                    )
+                on_desk = await DoctorDeskService(self.session).patient_on_desk(
+                    doctor_id=doctor_for_page or "",
+                    patient_id=data.patient_id,
                 )
-            doctor_for_page = linked_doctor_id(user)
-            on_desk = await DoctorDeskService(self.session).patient_on_desk(
-                doctor_id=doctor_for_page or "",
-                patient_id=data.patient_id,
-            )
-            if not on_desk:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You can add pad pages only for patients on your doctor desk",
-                )
-            content = await upload.read()
+                if not on_desk:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="You can add pad pages only for patients on the selected doctor's desk",
+                    )
+                content = await upload.read()
             if not content.startswith(b"\x89PNG"):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,

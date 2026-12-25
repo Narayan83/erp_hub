@@ -20,6 +20,7 @@ type Props = {
   opdBillId?: string | null
   singleServiceBillId?: string | null
   canWrite: boolean
+  doctorId?: string
   onSaved?: () => void
 }
 
@@ -29,7 +30,7 @@ function lineWidth(event: PointerEvent<HTMLCanvasElement>, thickness: number, ca
   return Math.max(1, thickness * pressure * scale)
 }
 
-export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite, onSaved }: Props) {
+export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite, doctorId, onSaved }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
   const pages = useRef<PageState[]>([{ undo: [], hasInk: false }])
@@ -103,9 +104,14 @@ export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (!canWrite) return
+    event.preventDefault()
     const ctx = context()
     if (!ctx) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Ignore capture failures; drawing still proceeds via move/up events on the canvas
+    }
     remember()
     drawing.current = true
     const where = point(event)
@@ -125,6 +131,7 @@ export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
     if (!drawing.current || !canWrite) return
+    event.preventDefault()
     const ctx = context()
     if (!ctx) return
     const where = point(event)
@@ -140,6 +147,14 @@ export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite
     drawing.current = false
     const ctx = context()
     if (ctx) ctx.globalCompositeOperation = 'source-over'
+  }
+
+  function onPointerLeave() {
+    drawing.current = false
+  }
+
+  function onLostPointerCapture() {
+    drawing.current = false
   }
 
   function showPage(index: number) {
@@ -213,6 +228,7 @@ export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite
         const file = new File([blob], `pad-page-${page.index + 1}.png`, { type: 'image/png' })
         const form = new FormData()
         form.append('patient_id', patientId)
+        if (doctorId) form.append('doctor_id', doctorId)
         form.append('file', file)
         form.append('source', 'PAD')
         form.append('original_name', file.name)
@@ -299,6 +315,8 @@ export function WritingPad({ patientId, opdBillId, singleServiceBillId, canWrite
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={onPointerLeave}
+        onLostPointerCapture={onLostPointerCapture}
       />
     </div>
   )

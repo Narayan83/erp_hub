@@ -35,6 +35,7 @@ import {
 import { RoleMenuPermissionsPage } from './RoleMenuPermissionsPage'
 import { UserMasterPage } from './UserMasterPage'
 import { AuditTrailPage } from './AuditTrailPage'
+import { DatabaseMigrationPage } from './DatabaseMigrationPage'
 import { BranchMasterPage } from './BranchMasterPage'
 import { DiscountMasterPage } from './DiscountMasterPage'
 import { GstCreationPage } from './GstCreationPage'
@@ -184,6 +185,9 @@ export function renderGenerpMenuPage(raw: string): ReactNode {
       break
     case 'audit_trail':
       page = <AuditTrailPage />
+      break
+    case 'database_migration':
+      page = <DatabaseMigrationPage />
       break
 
     case 'discount_master':

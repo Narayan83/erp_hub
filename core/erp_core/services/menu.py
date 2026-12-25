@@ -53,18 +53,14 @@ class MenuService:
 
         by_parent: dict[str | None, list[Menu]] = {}
         for menu in menus:
-            if allowed is not None and menu.id not in allowed:
-                continue
             by_parent.setdefault(menu.parent_id, []).append(menu)
 
         def build(parent_id: str | None) -> list[dict]:
             nodes = []
             for menu in by_parent.get(parent_id, []):
                 children = build(menu.id)
-                # Keep parents that have visible children even if leaf-only filtering
-                if menu.parent_id is None and not children and allowed is not None:
-                    # top-level without children: only if itself allowed (already filtered)
-                    pass
+                if allowed is not None and menu.id not in allowed and not children:
+                    continue
                 nodes.append({"code": menu.code, "label": menu.label, "children": children})
             return nodes
 

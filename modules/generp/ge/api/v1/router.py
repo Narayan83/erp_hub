@@ -14,6 +14,7 @@ from modules.generp.ge.api.v1.endpoints import (
     gst,
     ledgers,
     menus,
+    mdb_migrate,
     notifications,
     orders,
     parties,
@@ -57,6 +58,9 @@ api_router.include_router(audit.router, prefix="/audit-logs", tags=["audit"])
 
 # Settings & print
 api_router.include_router(company_profile.router, prefix="/company-profile", tags=["settings"])
+api_router.include_router(
+    mdb_migrate.router, prefix="/admin", tags=["settings", "mdb-migrate"]
+)
 api_router.include_router(print_configs.router, prefix="/print-configs", tags=["print"])
 api_router.include_router(
     sale_entry_config.router, prefix="/sale-entry-config", tags=["settings"]

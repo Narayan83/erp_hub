@@ -1212,6 +1212,8 @@ table.sb-table {
 .settings-box-grid .settings-box {
   margin-bottom: 0;
 }
+
+.settings-box {
   border-radius: 6px;
   padding: 12px 14px;
   display: flex;

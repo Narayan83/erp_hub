@@ -3,6 +3,7 @@ import { api, ApiError } from '../../api/client'
 import { publishProfileName } from '../../lib/profileName'
 import { useAuth } from '../../auth/AuthContext'
 import { isSuperAdmin } from '../../auth/roles'
+import { useNavigate } from 'react-router-dom'
 import { PackageMenusDialog } from '../../components/generp/PackageMenusDialog'
 import { useMenuOverlay } from '../../components/generp/MenuOverlay'
 import type { CompanyProfile, TaxMode } from '../../generpTypes'
@@ -42,6 +43,7 @@ const TAX_OPTIONS: { value: TaxMode; label: string }[] = [
 export function CompanyProfilePage() {
   const { user, refreshMenus } = useAuth()
   const { closeTab } = useMenuOverlay()
+  const navigate = useNavigate()
   const [form, setForm] = useState<CompanyProfile>(EMPTY)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -440,6 +442,14 @@ export function CompanyProfilePage() {
             onClick={() => prepareNewCompany()}
           >
             Prepare for new company
+          </button>
+          <button
+            type="button"
+            className="settings-service-link"
+            disabled={busy}
+            onClick={() => navigate('/database_migration')}
+          >
+            Database Migration
           </button>
         </div>
       )}

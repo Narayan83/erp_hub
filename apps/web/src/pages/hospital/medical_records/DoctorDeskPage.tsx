@@ -79,7 +79,7 @@ export function DoctorDeskPage() {
   }, [])
 
   if (selected) {
-    const canWrite = isDoctor && Boolean(selected.patient_id)
+    const canWrite = Boolean(selected.patient_id)
     return (
       <div className="hms-page">
         <div className="hms-toolbar">
@@ -110,6 +110,7 @@ export function DoctorDeskPage() {
             opdBillId={selected.opd_bill_id}
             singleServiceBillId={selected.single_service_bill_id}
             canWrite={canWrite}
+            doctorId={doctorId || undefined}
             onSaved={() => setHistoryKey((value) => value + 1)}
           />
         )}

@@ -31,7 +31,7 @@ MENU_DEFINITIONS = [
     ("bill_prefix", "Bill Prefix", "masters", 13, None, None, None),
     ("print_master", "Print Master", "masters", 14, None, None, None),
     ("print_template_designer", "Print Template Designer", "masters", 15, None, None, None),
-    ("company_profile", "Company Profile", "masters", 16, None, None, None),
+    ("company_profile", "Company Profile settings", "masters", 16, None, None, None),
     ("discount_master", "Discount Master", "masters", 17, None, None, None),
     ("lot_master", "Lot Master", "masters", 19, None, None, None),
     ("dashboard_shortcuts", "Menu Shortcuts", "masters", 18, None, None, None),
@@ -101,4 +101,5 @@ MENU_DEFINITIONS = [
     ("user_role_mapping", "Role Mapping", "user_management", 5, None, None, None),
     ("notification_setup", "Notification Setup", "user_management", 6, None, None, None),
     ("audit_trail", "Audit Trail", "user_management", 7, None, None, None),
+    ("database_migration", "Database Migration", "user_management", 8, None, None, None),
 ]

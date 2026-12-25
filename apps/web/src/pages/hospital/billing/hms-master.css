@@ -666,6 +666,7 @@ select.hms-field.hms-age-unit {
   background: #fff;
   border: 1px solid #94a3b8;
   touch-action: none;
+  pointer-events: auto;
   cursor: crosshair;
 }
 .hms-lightbox {
